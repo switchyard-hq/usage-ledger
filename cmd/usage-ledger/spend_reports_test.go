@@ -47,6 +47,8 @@ func ledgerOf(t *testing.T, pool *pgxpool.Pool, teamID string) ledgerRows {
 // twice: one row per event, added once to the team's daily totals, and the
 // key's last use recorded. The admin API's spend reports show the same
 // totals. An event that breaks the contract is skipped, not retried.
+// (Which replica counts a duplicate depends on the group's partition
+// assignment, so the counters are checked in internal/infra/metrics.)
 func TestSpendReports_FinanceSeesEveryCallOnce(t *testing.T) {
 	t.Parallel()
 	teamID, keyID := uuid.NewString(), uuid.NewString()
@@ -83,10 +85,6 @@ func TestSpendReports_FinanceSeesEveryCallOnce(t *testing.T) {
 	keys := adminGet(t, "/admin/v1/keys/last-used")
 	require.Equal(t, http.StatusOK, keys.code, keys.body)
 	assert.Contains(t, keys.body, `"key_id":"`+keyID+`"`, "the team's key is listed")
-
-	metrics := get(t, "", serviceURL+"/metrics")
-	assert.Contains(t, metrics.body, `switchyard_ledger_events_total{result="duplicate"}`)
-	assert.Contains(t, metrics.body, `switchyard_ledger_events_total{result="invalid"}`)
 }
 
 // TestSpendReports_UnknownTeamSpentNothing: the ledger knows only the teams
