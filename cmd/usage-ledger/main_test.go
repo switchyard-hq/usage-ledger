@@ -553,7 +553,8 @@ func TestE2E_ServesItsDocsAndMetrics(t *testing.T) {
 
 	metrics := get(t, "", serviceURL+"/metrics")
 	require.Equal(t, http.StatusOK, metrics.code)
-	for _, series := range []string{"switchyard_ledger_events_total", "switchyard_http_requests_total"} {
+	// Series that exist from startup; ledger_events_total appears with the first event.
+	for _, series := range []string{"switchyard_ledger_store_errors_total", "switchyard_http_requests_total"} {
 		assert.Contains(t, metrics.body, series)
 	}
 	assert.Equal(t, http.StatusNotFound, get(t, "", serviceURL+"/v1/chat/completions").code, "the gateway is elsewhere")
