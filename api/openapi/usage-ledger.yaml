@@ -1,0 +1,330 @@
+basePath: /
+definitions:
+  Error:
+    properties:
+      code:
+        description: invalid_request, unauthorized, too_many_attempts, invalid_service_token
+          or internal_error.
+        type: string
+      message:
+        type: string
+      type:
+        enum:
+        - invalid_request_error
+        - server_error
+        type: string
+    type: object
+  ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/Error'
+    type: object
+  KeyActivity:
+    properties:
+      key_id:
+        example: 0193f1c2-8c2f-7dd1-8b4f-2e3d4c5b6a70
+        type: string
+      last_used_at:
+        type: string
+      team_id:
+        example: 0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69
+        type: string
+    type: object
+  KeyActivityList:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/KeyActivity'
+        type: array
+    type: object
+  MonthSpend:
+    properties:
+      cost_micros:
+        description: micro-dollars
+        example: 1250000
+        type: integer
+      month:
+        example: 2026-12
+        type: string
+      team_id:
+        example: 0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69
+        type: string
+    type: object
+  SpendReport:
+    properties:
+      data:
+        description: ordered by group
+        items:
+          $ref: '#/definitions/SpendTotal'
+        type: array
+      from:
+        example: "2026-12-01"
+        type: string
+      group_by:
+        example: team
+        type: string
+      to:
+        example: "2026-12-31"
+        type: string
+    type: object
+  SpendTotal:
+    properties:
+      completion_tokens:
+        example: 3400
+        type: integer
+      cost_micros:
+        description: micro-dollars
+        example: 1250000
+        type: integer
+      group:
+        description: The team ID, the model (empty for calls every attempt failed)
+          or the day (YYYY-MM-DD).
+        example: 0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69
+        type: string
+      prompt_tokens:
+        example: 12000
+        type: integer
+      requests:
+        example: 42
+        type: integer
+    type: object
+  TeamMonthSpend:
+    properties:
+      month:
+        example: 2026-12
+        type: string
+      spent_micros:
+        description: micro-dollars
+        example: 1250000
+        type: integer
+      team_id:
+        example: 0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Spend reports from the ledger of every gateway call, and the internal
+    month-spend API.
+  license:
+    name: Apache-2.0
+  title: Switchyard usage ledger API
+  version: "1.0"
+paths:
+  /admin/v1/keys/last-used:
+    get:
+      description: Every key that has made a call, most recently used first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/KeyActivityList'
+        "401":
+          description: missing or wrong admin token
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - AdminToken: []
+      summary: When each key was last used
+      tags:
+      - reports
+  /admin/v1/reports/spend:
+    get:
+      description: Totals per team, model or day over whole UTC days, both ends included,
+        at most 366.
+      parameters:
+      - description: first day, YYYY-MM-DD
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: last day, YYYY-MM-DD
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: what to total by
+        enum:
+        - team
+        - model
+        - day
+        in: query
+        name: group_by
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SpendReport'
+        "400":
+          description: missing or malformed dates, a bad period or group_by
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: missing or wrong admin token
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - AdminToken: []
+      summary: Spend over a period
+      tags:
+      - reports
+  /admin/v1/spend/month-to-date:
+    get:
+      description: |-
+        What the team spent in a calendar month (UTC), as the ledger has recorded it;
+        0 for a team with no recorded calls.
+      parameters:
+      - description: team ID
+        in: query
+        name: team
+        required: true
+        type: string
+      - description: YYYY-MM; this month when left out
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/MonthSpend'
+        "400":
+          description: missing or malformed team or month
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: missing or wrong admin token
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - AdminToken: []
+      summary: A team's spend this month
+      tags:
+      - reports
+  /docs:
+    get:
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: an HTML page
+          schema:
+            type: string
+      summary: Swagger UI for this API
+      tags:
+      - docs
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ok
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Liveness
+      tags:
+      - health
+  /internal/v1/teams/{team_id}/month-spend:
+    get:
+      description: |-
+        For other Switchyard services only: the edge never routes /internal/.
+        A team with no recorded calls spent 0.
+      parameters:
+      - description: team ID
+        in: path
+        name: team_id
+        required: true
+        type: string
+      - description: YYYY-MM
+        in: query
+        name: month
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TeamMonthSpend'
+        "400":
+          description: malformed team ID or month
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: missing or wrong service token
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ServiceToken: []
+      summary: What a team spent in a month (internal)
+      tags:
+      - internal
+  /openapi.yaml:
+    get:
+      produces:
+      - application/yaml
+      responses:
+        "200":
+          description: the description, in YAML
+          schema:
+            type: string
+      summary: This API description
+      tags:
+      - docs
+  /ready:
+    get:
+      description: 503 once shutdown has begun.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ok
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: shutting down
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Readiness
+      tags:
+      - health
+securityDefinitions:
+  AdminToken:
+    description: '"Bearer " followed by the admin token.'
+    in: header
+    name: Authorization
+    type: apiKey
+  ServiceToken:
+    description: '"Bearer " followed by the service token other Switchyard services
+      share.'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

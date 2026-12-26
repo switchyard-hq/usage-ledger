@@ -1,0 +1,483 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "Spend reports from the ledger of every gateway call, and the internal month-spend API.",
+        "title": "Switchyard usage ledger API",
+        "contact": {},
+        "license": {
+            "name": "Apache-2.0"
+        },
+        "version": "1.0"
+    },
+    "basePath": "/",
+    "paths": {
+        "/admin/v1/keys/last-used": {
+            "get": {
+                "security": [
+                    {
+                        "AdminToken": []
+                    }
+                ],
+                "description": "Every key that has made a call, most recently used first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "When each key was last used",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/KeyActivityList"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or wrong admin token",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "too many failed logins from this IP",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/v1/reports/spend": {
+            "get": {
+                "security": [
+                    {
+                        "AdminToken": []
+                    }
+                ],
+                "description": "Totals per team, model or day over whole UTC days, both ends included, at most 366.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Spend over a period",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "first day, YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "last day, YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "team",
+                            "model",
+                            "day"
+                        ],
+                        "type": "string",
+                        "description": "what to total by",
+                        "name": "group_by",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SpendReport"
+                        }
+                    },
+                    "400": {
+                        "description": "missing or malformed dates, a bad period or group_by",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or wrong admin token",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "too many failed logins from this IP",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/v1/spend/month-to-date": {
+            "get": {
+                "security": [
+                    {
+                        "AdminToken": []
+                    }
+                ],
+                "description": "What the team spent in a calendar month (UTC), as the ledger has recorded it;\n0 for a team with no recorded calls.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "A team's spend this month",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "team ID",
+                        "name": "team",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM; this month when left out",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/MonthSpend"
+                        }
+                    },
+                    "400": {
+                        "description": "missing or malformed team or month",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or wrong admin token",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "too many failed logins from this IP",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/docs": {
+            "get": {
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "docs"
+                ],
+                "summary": "Swagger UI for this API",
+                "responses": {
+                    "200": {
+                        "description": "an HTML page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "health"
+                ],
+                "summary": "Liveness",
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/teams/{team_id}/month-spend": {
+            "get": {
+                "security": [
+                    {
+                        "ServiceToken": []
+                    }
+                ],
+                "description": "For other Switchyard services only: the edge never routes /internal/.\nA team with no recorded calls spent 0.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "internal"
+                ],
+                "summary": "What a team spent in a month (internal)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "team ID",
+                        "name": "team_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM",
+                        "name": "month",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TeamMonthSpend"
+                        }
+                    },
+                    "400": {
+                        "description": "malformed team ID or month",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or wrong service token",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/openapi.yaml": {
+            "get": {
+                "produces": [
+                    "application/yaml"
+                ],
+                "tags": [
+                    "docs"
+                ],
+                "summary": "This API description",
+                "responses": {
+                    "200": {
+                        "description": "the description, in YAML",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/ready": {
+            "get": {
+                "description": "503 once shutdown has begun.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "health"
+                ],
+                "summary": "Readiness",
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "shutting down",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "Error": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "invalid_request, unauthorized, too_many_attempts, invalid_service_token or internal_error.",
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "invalid_request_error",
+                        "server_error"
+                    ]
+                }
+            }
+        },
+        "ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/Error"
+                }
+            }
+        },
+        "KeyActivity": {
+            "type": "object",
+            "properties": {
+                "key_id": {
+                    "type": "string",
+                    "example": "0193f1c2-8c2f-7dd1-8b4f-2e3d4c5b6a70"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "team_id": {
+                    "type": "string",
+                    "example": "0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69"
+                }
+            }
+        },
+        "KeyActivityList": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KeyActivity"
+                    }
+                }
+            }
+        },
+        "MonthSpend": {
+            "type": "object",
+            "properties": {
+                "cost_micros": {
+                    "description": "micro-dollars",
+                    "type": "integer",
+                    "example": 1250000
+                },
+                "month": {
+                    "type": "string",
+                    "example": "2026-12"
+                },
+                "team_id": {
+                    "type": "string",
+                    "example": "0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69"
+                }
+            }
+        },
+        "SpendReport": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ordered by group",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SpendTotal"
+                    }
+                },
+                "from": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "group_by": {
+                    "type": "string",
+                    "example": "team"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-31"
+                }
+            }
+        },
+        "SpendTotal": {
+            "type": "object",
+            "properties": {
+                "completion_tokens": {
+                    "type": "integer",
+                    "example": 3400
+                },
+                "cost_micros": {
+                    "description": "micro-dollars",
+                    "type": "integer",
+                    "example": 1250000
+                },
+                "group": {
+                    "description": "The team ID, the model (empty for calls every attempt failed) or the day (YYYY-MM-DD).",
+                    "type": "string",
+                    "example": "0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69"
+                },
+                "prompt_tokens": {
+                    "type": "integer",
+                    "example": 12000
+                },
+                "requests": {
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
+        "TeamMonthSpend": {
+            "type": "object",
+            "properties": {
+                "month": {
+                    "type": "string",
+                    "example": "2026-12"
+                },
+                "spent_micros": {
+                    "description": "micro-dollars",
+                    "type": "integer",
+                    "example": 1250000
+                },
+                "team_id": {
+                    "type": "string",
+                    "example": "0193f1c2-7b1e-7cc0-9a3e-1f2d3c4b5a69"
+                }
+            }
+        }
+    },
+    "securityDefinitions": {
+        "AdminToken": {
+            "description": "\"Bearer \" followed by the admin token.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        },
+        "ServiceToken": {
+            "description": "\"Bearer \" followed by the service token other Switchyard services share.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        }
+    }
+}
