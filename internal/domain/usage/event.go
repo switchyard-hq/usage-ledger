@@ -1,6 +1,6 @@
 // Package usage is the record of one gateway call: who made it, which model
 // answered, the tokens it used and what it cost. The gateway publishes one
-// event per call; the ledger (Phase 6) totals them.
+// event per call; the ledger totals them.
 package usage
 
 import (
