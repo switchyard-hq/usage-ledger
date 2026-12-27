@@ -60,9 +60,10 @@ One file per profile, `resources/config/configuration-<profile>.yaml`, picked by
 Go 1.27 and Docker (for sqlc, integration and e2e tests). `make help` lists every target; the everyday ones:
 
 ```sh
-make all              # tidy, docs, lint, unit tests, coverage (>= 80%), build: everything a PR needs without Docker
+make all              # tidy, docs, lint, unit tests, build: everything a PR needs without Docker
 make test-integration # PostgreSQL and Kafka adapters against real containers
 make test-e2e         # the real service, as main.go wires it, over PostgreSQL and Kafka
+make cover            # unit, integration and e2e coverage merged; fails under 80%
 make docker           # the image, failing over its 30 MB budget
 ```
 
