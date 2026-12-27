@@ -52,7 +52,7 @@ func TestMonthSpend_ReturnsWhatTheTeamSpentThatMonth(t *testing.T) {
 
 func TestMonthSpend_RejectsABadMonth(t *testing.T) {
 	t.Parallel()
-	for _, month := range []string{"", "2026-13", "2026-1", "december"} {
+	for _, month := range []string{"", "2026-13", "2026-1", "2026-11-01", "december"} {
 		answer := get(t, testServiceToken, monthSpendURL(uuid.NewString(), month))
 		assert.Equal(t, http.StatusBadRequest, answer.code, month)
 		assert.Contains(t, answer.body, `"code":"invalid_request"`, month)
@@ -113,8 +113,10 @@ func TestMonthSpend_ResponseMatchesTheContract(t *testing.T) {
 // as nullable, which the compiler ignores.
 func contractSchema(t *testing.T, name string) *jsonschema.Schema {
 	t.Helper()
-	const location = "usage-ledger-internal.v1.yaml"
-	content, err := os.ReadFile(filepath.Join("..", "..", "resources", "contracts", "http", location))
+	const fileName = "usage-ledger-internal.v1.yaml"
+	// An absolute URL, so the contract's $refs resolve the same on every OS.
+	const location = "https://contracts.switchyard.local/http/" + fileName
+	content, err := os.ReadFile(filepath.Join("..", "..", "resources", "contracts", "http", fileName))
 	require.NoError(t, err)
 	var document map[string]any
 	require.NoError(t, yaml.Unmarshal(content, &document))

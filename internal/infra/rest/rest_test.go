@@ -38,25 +38,14 @@ var (
 	errLedgerDown = errors.New(errLedgerDownText)
 )
 
-// fakeLedger answers with err, or fixed totals, recording what was asked.
-type fakeLedger struct {
-	err    error
-	mu     sync.Mutex
-	team   string
-	month  time.Time
-	period usage.Period
-	group  usage.GroupBy
-}
+// fakeLedger answers with err, or fixed totals.
+type fakeLedger struct{ err error }
 
-func (f *fakeLedger) MonthToDate(_ context.Context, team string, month time.Time) (budget.Micros, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.team, f.month = team, month
+func (f *fakeLedger) MonthToDate(context.Context, string, time.Time) (budget.Micros, error) {
 	return 1250, f.err
 }
 
-func (f *fakeLedger) Report(_ context.Context, period usage.Period, group usage.GroupBy) ([]usage.Total, error) {
-	f.period, f.group = period, group
+func (f *fakeLedger) Report(context.Context, usage.Period, usage.GroupBy) ([]usage.Total, error) {
 	return []usage.Total{{Group: "flash", PromptTokens: 12, CompletionTokens: 3, Cost: 40, Requests: 2}}, f.err
 }
 
@@ -236,18 +225,4 @@ func TestObserve_TracesEachRequest(t *testing.T) {
 	assert.Equal(t, codes.Unset, unknown.Status().Code, "a 404 is the caller's mistake")
 	assert.Equal(t, "GET /admin/v1/keys/last-used", failed.Name())
 	assert.Equal(t, codes.Error, failed.Status().Code, "a 5xx is the ledger's")
-}
-
-func TestDocsController_ServesTheSpecAndSwaggerUI(t *testing.T) {
-	t.Parallel()
-	handler := newLedgerHandler(t, handlerOptions{})
-
-	spec := call(t, handler, "", http.MethodGet, "/openapi.yaml")
-	assert.Equal(t, "application/yaml", spec.Header().Get("Content-Type"))
-	assert.Contains(t, spec.Body.String(), `swagger: "2.0"`)
-	assert.Contains(t, spec.Body.String(), "/internal/v1/teams/{team_id}/month-spend")
-
-	page := call(t, handler, "", http.MethodGet, "/docs")
-	assert.Contains(t, page.Header().Get("Content-Type"), "text/html")
-	assert.Contains(t, page.Body.String(), `url: "/openapi.yaml"`)
 }

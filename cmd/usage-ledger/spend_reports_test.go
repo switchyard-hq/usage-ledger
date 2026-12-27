@@ -70,10 +70,10 @@ func TestSpendReports_FinanceSeesEveryCallOnce(t *testing.T) {
 		Scan(&keyTeam))
 	assert.Equal(t, teamID, keyTeam)
 
-	month := time.Now().UTC().Format("2006-01")
-	spend := adminGet(t, "/admin/v1/spend/month-to-date?team="+teamID+"&month="+month)
+	spend := adminGet(t, "/admin/v1/spend/month-to-date?team="+teamID) // no month: this month
 	require.Equal(t, http.StatusOK, spend.code, spend.body)
 	assert.InDelta(t, 4000, spend.decoded(t)["cost_micros"], 0)
+	assert.Equal(t, time.Now().UTC().Format("2006-01"), spend.decoded(t)["month"])
 
 	today := time.Now().UTC().Format(time.DateOnly)
 	report := adminGet(t, "/admin/v1/reports/spend?group_by=team&from="+today+"&to="+today)
@@ -95,6 +95,25 @@ func TestSpendReports_UnknownTeamSpentNothing(t *testing.T) {
 	spend := adminGet(t, "/admin/v1/spend/month-to-date?team="+uuid.NewString())
 	require.Equal(t, http.StatusOK, spend.code, spend.body)
 	assert.InDelta(t, 0, spend.decoded(t)["cost_micros"], 0)
+}
+
+func TestSpendReports_RejectBadRequests(t *testing.T) {
+	t.Parallel()
+	for name, path := range map[string]string{
+		"no team":        "/admin/v1/spend/month-to-date",
+		"bad team":       "/admin/v1/spend/month-to-date?team=support",
+		"bad month":      "/admin/v1/spend/month-to-date?team=" + uuid.NewString() + "&month=2026-13",
+		"no group_by":    "/admin/v1/reports/spend?from=2026-12-01&to=2026-12-31",
+		"bad group_by":   "/admin/v1/reports/spend?from=2026-12-01&to=2026-12-31&group_by=key",
+		"no dates":       "/admin/v1/reports/spend?group_by=team",
+		"bad from":       "/admin/v1/reports/spend?from=2026-12&to=2026-12-31&group_by=team",
+		"to before from": "/admin/v1/reports/spend?from=2026-12-31&to=2026-12-01&group_by=team",
+		"over a year":    "/admin/v1/reports/spend?from=2025-01-01&to=2026-12-31&group_by=team",
+	} {
+		answer := adminGet(t, path)
+		assert.Equal(t, http.StatusBadRequest, answer.code, name)
+		assert.Contains(t, answer.body, `"code":"invalid_request"`, name)
+	}
 }
 
 // TestSpendReports_NeedTheAdminToken: the finance reports open only with the
