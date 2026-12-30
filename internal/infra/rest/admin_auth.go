@@ -27,6 +27,9 @@ const (
 	// windows are dropped, so the map cannot grow without bound.
 	pruneFailuresOver = 1024
 	bearerPrefix      = "Bearer "
+	// sessionCookie holds the session of a person signed in to the console;
+	// team-manager sets it.
+	sessionCookie = "switchyard_session"
 )
 
 // ErrWeakAdminToken means the configured admin token is too short.
@@ -37,12 +40,23 @@ type authAuditor interface {
 	RecordAuthFailure(ctx context.Context, clientIP string, at time.Time) error
 }
 
-// AdminAuth guards the admin API: callers send "Authorization: Bearer
-// <admin token>". The token is compared in constant time. Every failure is
-// audited, and a client IP that fails maxFailures times in a window is
-// answered 429 until the window ends, so the token cannot be guessed.
+// sessionChecker knows whether someone is signed in to the console;
+// teammanager.Sessions is one.
+type sessionChecker interface {
+	SignedIn(ctx context.Context, session string) (bool, error)
+}
+
+// AdminAuth guards the admin API. People send the session cookie they got
+// by signing in to the console; scripts send "Authorization: Bearer <admin
+// token>". The ledger's admin API only reads, which every role may.
+//
+// The token is compared in constant time. Every wrong one is audited, and a
+// client IP that fails maxFailures times in a window is answered 429 until
+// the window ends, so the token cannot be guessed. A session is too long to
+// guess, so an unknown one, like none at all, is just answered 401.
 type AdminAuth struct {
 	token       []byte
+	sessions    sessionChecker
 	maxFailures int
 	audit       authAuditor
 	now         func() time.Time
@@ -60,7 +74,8 @@ type failures struct {
 // NewAdminAuth checks the token is strong enough and returns the guard.
 // maxFailures is the bad tokens an IP may send per minute; zero means 5.
 func NewAdminAuth(
-	token platform.Secret, maxFailures int, audit authAuditor, now func() time.Time, log *slog.Logger,
+	token platform.Secret, sessions sessionChecker, maxFailures int, audit authAuditor, now func() time.Time,
+	log *slog.Logger,
 ) (*AdminAuth, error) {
 	if len(token.Reveal()) < minAdminTokenLength {
 		return nil, ErrWeakAdminToken
@@ -69,30 +84,68 @@ func NewAdminAuth(
 		maxFailures = defaultMaxAuthFailures
 	}
 	return &AdminAuth{
-		token: []byte(token.Reveal()), maxFailures: maxFailures,
+		token: []byte(token.Reveal()), sessions: sessions, maxFailures: maxFailures,
 		audit: audit, now: now, log: log, failed: map[string]failures{},
 	}, nil
 }
 
-// guard lets a request through to next only with the admin token.
+// guard lets a request through to next with the admin token or a session.
 func (a *AdminAuth) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		clientAddr := clientIP(r)
-		now := a.now()
-		if wait := a.lockedFor(clientAddr, now); wait > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Round(time.Second).Seconds())))
-			writeError(w, http.StatusTooManyRequests, codeTooManyAttempts, "too many failed attempts; try again later")
-			return
+		check := a.checkSession
+		if r.Header.Get("Authorization") != "" {
+			check = a.checkToken
 		}
-		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
-		if !ok || subtle.ConstantTimeCompare([]byte(given), a.token) != 1 {
-			a.fail(r.Context(), clientAddr, now)
-			w.Header().Set("WWW-Authenticate", `Bearer realm="switchyard-admin"`)
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "a valid admin token is required")
-			return
+		if check(w, r) {
+			next(w, r)
 		}
-		next(w, r)
 	}
+}
+
+// checkToken reports whether the request carries the admin token; if not,
+// it has answered the request.
+func (a *AdminAuth) checkToken(w http.ResponseWriter, r *http.Request) bool {
+	clientAddr := clientIP(r)
+	now := a.now()
+	if wait := a.lockedFor(clientAddr, now); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Round(time.Second).Seconds())))
+		writeError(w, http.StatusTooManyRequests, codeTooManyAttempts, "too many failed attempts; try again later")
+		return false
+	}
+	given, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
+	if !ok || subtle.ConstantTimeCompare([]byte(given), a.token) != 1 {
+		a.fail(r.Context(), clientAddr, now)
+		writeUnauthorized(w, "a valid admin token is required")
+		return false
+	}
+	return true
+}
+
+// checkSession reports whether someone is signed in; if not, or if
+// team-manager cannot say, it has answered the request.
+func (a *AdminAuth) checkSession(w http.ResponseWriter, r *http.Request) bool {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil {
+		writeUnauthorized(w, "sign in, or send the admin token")
+		return false
+	}
+	signedIn, err := a.sessions.SignedIn(r.Context(), cookie.Value)
+	if err != nil {
+		a.log.ErrorContext(r.Context(), "session check failed", slog.Any("error", err))
+		writeError(w, http.StatusServiceUnavailable, codeSignInUnavailable, "who is signed in cannot be checked now")
+		return false
+	}
+	if !signedIn {
+		writeUnauthorized(w, "the session is over; sign in again")
+		return false
+	}
+	return true
+}
+
+// writeUnauthorized answers 401.
+func writeUnauthorized(w http.ResponseWriter, message string) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="switchyard-admin"`)
+	writeError(w, http.StatusUnauthorized, codeUnauthorized, message)
 }
 
 // lockedFor returns how long clientAddr stays locked out; 0 if it is not.

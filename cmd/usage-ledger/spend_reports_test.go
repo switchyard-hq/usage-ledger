@@ -116,11 +116,23 @@ func TestSpendReports_RejectBadRequests(t *testing.T) {
 	}
 }
 
-// TestSpendReports_NeedTheAdminToken: the finance reports open only with the
-// admin token; the service token other services hold does not open them.
-func TestSpendReports_NeedTheAdminToken(t *testing.T) {
+// TestSpendReports_NeedASessionOrTheAdminToken: the finance reports open to
+// people signed in to the console and to the admin token; the service token
+// other services hold does not open them.
+func TestSpendReports_NeedASessionOrTheAdminToken(t *testing.T) {
 	t.Parallel()
 	path := serviceURL + "/admin/v1/keys/last-used"
 	assert.Equal(t, http.StatusUnauthorized, get(t, "", path).code)
 	assert.Equal(t, http.StatusUnauthorized, get(t, testServiceToken, path).code)
+	for session, want := range map[string]int{
+		testSession: http.StatusOK, "SESSIONTHATENDED": http.StatusUnauthorized,
+	} {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		require.NoError(t, err)
+		request.Header.Set("Cookie", "switchyard_session="+session)
+		response, err := testClient.Do(request)
+		require.NoError(t, err)
+		require.NoError(t, response.Body.Close())
+		assert.Equal(t, want, response.StatusCode, session)
+	}
 }

@@ -74,6 +74,7 @@ func (o *observed) RequestFinished(_ context.Context, route, method string, stat
 
 // handlerOptions shape newLedgerHandler; the zero value is a healthy ledger.
 type handlerOptions struct {
+	sessions fakeSessions
 	ledger   *fakeLedger
 	logs     *bytes.Buffer
 	observer RequestObserver
@@ -90,7 +91,7 @@ func newLedgerHandler(t *testing.T, options handlerOptions) http.Handler {
 		options.logs = &bytes.Buffer{}
 	}
 	logger := slog.New(slog.NewJSONHandler(options.logs, nil))
-	adminAuth, err := NewAdminAuth(platform.Secret(testAdminToken), 0, &fakeAuditor{}, time.Now, logger)
+	adminAuth, err := NewAdminAuth(platform.Secret(testAdminToken), options.sessions, 0, &fakeAuditor{}, time.Now, logger)
 	require.NoError(t, err)
 	serviceAuth, err := NewServiceAuth(platform.Secret(testServiceToken))
 	require.NoError(t, err)

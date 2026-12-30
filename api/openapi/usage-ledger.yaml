@@ -3,8 +3,9 @@ definitions:
   Error:
     properties:
       code:
-        description: invalid_request, unauthorized, too_many_attempts, invalid_service_token
-          or internal_error.
+        description: |-
+          invalid_request, unauthorized, too_many_attempts, sign_in_unavailable, invalid_service_token or
+          internal_error.
         type: string
       message:
         type: string
@@ -121,11 +122,15 @@ paths:
           schema:
             $ref: '#/definitions/KeyActivityList'
         "401":
-          description: missing or wrong admin token
+          description: not signed in, or wrong admin token
           schema:
             $ref: '#/definitions/ErrorResponse'
         "429":
           description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: who is signed in cannot be checked now
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
@@ -169,11 +174,15 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "401":
-          description: missing or wrong admin token
+          description: not signed in, or wrong admin token
           schema:
             $ref: '#/definitions/ErrorResponse'
         "429":
           description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: who is signed in cannot be checked now
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
@@ -208,11 +217,15 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "401":
-          description: missing or wrong admin token
+          description: not signed in, or wrong admin token
           schema:
             $ref: '#/definitions/ErrorResponse'
         "429":
           description: too many failed logins from this IP
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: who is signed in cannot be checked now
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
@@ -317,7 +330,8 @@ paths:
       - health
 securityDefinitions:
   AdminToken:
-    description: '"Bearer " followed by the admin token.'
+    description: '"Bearer " and the admin token. The console sends its session cookie
+      instead.'
     in: header
     name: Authorization
     type: apiKey

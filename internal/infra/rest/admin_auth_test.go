@@ -34,6 +34,14 @@ func (f *fakeAuditor) RecordAuthFailure(_ context.Context, clientIP string, _ ti
 	return f.err
 }
 
+// fakeSessions answers every session check the same.
+type fakeSessions struct {
+	signedIn bool
+	err      error
+}
+
+func (f fakeSessions) SignedIn(context.Context, string) (bool, error) { return f.signedIn, f.err }
+
 // testClock is a settable clock.
 type testClock struct {
 	mu  sync.Mutex
@@ -55,7 +63,7 @@ func (c *testClock) advance(d time.Duration) {
 func newTestAuth(t *testing.T, audit authAuditor, clock *testClock, logs *bytes.Buffer) *AdminAuth {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	auth, err := NewAdminAuth(platform.Secret(testAdminToken), 0, audit, clock.Now, logger)
+	auth, err := NewAdminAuth(platform.Secret(testAdminToken), fakeSessions{}, 0, audit, clock.Now, logger)
 	require.NoError(t, err)
 	return auth
 }
@@ -75,7 +83,7 @@ func callGuarded(t *testing.T, auth *AdminAuth, header string) *httptest.Respons
 
 func TestNewAdminAuth_WeakTokenRejected(t *testing.T) {
 	t.Parallel()
-	_, err := NewAdminAuth(platform.Secret("short"), 0, &fakeAuditor{}, time.Now, slog.Default())
+	_, err := NewAdminAuth(platform.Secret("short"), nil, 0, &fakeAuditor{}, time.Now, slog.Default())
 	require.ErrorIs(t, err, ErrWeakAdminToken)
 }
 
@@ -91,7 +99,8 @@ func TestAdminAuth_RequiresTheToken(t *testing.T) {
 		assert.Contains(t, recorder.Header().Get("WWW-Authenticate"), "Bearer")
 		assert.Contains(t, recorder.Body.String(), `"code":"unauthorized"`)
 	}
-	assert.Equal(t, []string{"203.0.113.7", "203.0.113.7", "203.0.113.7", "203.0.113.7"}, audit.ips)
+	assert.Equal(t, []string{"203.0.113.7", "203.0.113.7", "203.0.113.7"}, audit.ips,
+		"a request with no token at all guesses nothing")
 }
 
 func TestAdminAuth_LocksOutAfterFiveFailures(t *testing.T) {
@@ -153,4 +162,28 @@ func TestClientIP_FallsBackToRemoteAddr(t *testing.T) {
 	request.RemoteAddr = "not-a-host-port"
 	request.Header.Set("X-Forwarded-For", "1.2.3.4")
 	assert.Equal(t, "not-a-host-port", clientIP(request), "proxy headers are not trusted")
+}
+
+func TestAdminAuth_Sessions(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		sessions fakeSessions
+		want     int
+		code     string
+	}{
+		"signed in":         {fakeSessions{signedIn: true}, http.StatusOK, `"data"`},
+		"session over":      {fakeSessions{}, http.StatusUnauthorized, codeUnauthorized},
+		"team-manager down": {fakeSessions{err: errors.New("refused")}, http.StatusServiceUnavailable, codeSignInUnavailable},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/v1/keys/last-used", nil)
+			request.Header.Set("Cookie", sessionCookie+"=session")
+			recorder := httptest.NewRecorder()
+			newLedgerHandler(t, handlerOptions{sessions: tc.sessions}).ServeHTTP(recorder, request)
+			assert.Equal(t, tc.want, recorder.Code)
+			assert.Contains(t, recorder.Body.String(), tc.code)
+		})
+	}
 }

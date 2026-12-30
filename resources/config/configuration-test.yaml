@@ -18,6 +18,10 @@ admin_api:
   admin_token_env: SWITCHYARD_ADMIN_TOKEN
 internal_api:
   service_token_env: SWITCHYARD_SERVICE_TOKEN
+team_manager:
+  # Says who a console session belongs to.
+  # The tests play team-manager here.
+  url: http://localhost:18079
 database:
   dsn_env: DATABASE_URL
   max_conns: 5
