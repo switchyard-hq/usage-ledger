@@ -22,6 +22,9 @@ admin_api:
   max_failures: 50
 internal_api:
   service_token_env: SWITCHYARD_SERVICE_TOKEN
+team_manager:
+  # Says who a console session belongs to.
+  url: http://team-manager:8080
 database:
   dsn_env: DATABASE_URL
   max_conns: 10

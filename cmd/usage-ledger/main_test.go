@@ -26,6 +26,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,6 +63,10 @@ const (
 	testProfilePort = "18080"
 	// testProfileKafkaPort must match kafka.brokers in configuration-test.yaml.
 	testProfileKafkaPort = 19092
+	// testProfileTeamManagerPort must match team_manager.url in configuration-test.yaml.
+	testProfileTeamManagerPort = "18079"
+	// testSession is the one console session somebody is signed in with.
+	testSession = "SESSIONOFOMAR"
 	// usageTopic is the topic llm-gateway publishes usage events to.
 	usageTopic = "switchyard.usage.v1"
 	// postgresImage must match the umbrella repo's deploy/compose.yaml.
@@ -101,6 +106,13 @@ func runE2E(m *testing.M) int {
 		return 1
 	}
 	defer stopContainers()
+
+	stopTeamManager, err := startTeamManager()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "e2e:", err)
+		return 1
+	}
+	defer stopTeamManager()
 
 	// 2. Config: the shipped test profile, which points at those resources;
 	// secrets come from testEnv.
@@ -171,6 +183,35 @@ func startContainers() (func(), error) {
 		return nil, err
 	}
 	return stop, nil
+}
+
+// startTeamManager plays team-manager's session check, as its contract
+// says: only testSession belongs to someone. It returns a function that
+// stops it.
+func startTeamManager() (func(), error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:"+testProfileTeamManagerPort)
+	if err != nil {
+		return nil, fmt.Errorf("start team-manager: %w", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var check struct {
+			Session string `json:"session"`
+		}
+		switch err := json.NewDecoder(r.Body).Decode(&check); {
+		case r.Method+" "+r.URL.Path != "POST /internal/v1/session-check" || err != nil:
+			w.WriteHeader(http.StatusBadRequest)
+		case r.Header.Get("Authorization") != "Bearer "+testServiceToken:
+			w.WriteHeader(http.StatusUnauthorized)
+		case check.Session == testSession:
+			_, _ = io.WriteString(w, `{"person":{"id":"`+uuid.NewString()+`","email":"omar@example.com","role":"member"}}`)
+		default:
+			_, _ = io.WriteString(w, `{"person":null}`)
+		}
+	}))
+	_ = server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	return server.Close, nil
 }
 
 // createUsageTopic creates the usage topic as llm-gateway does at startup.
@@ -467,6 +508,9 @@ func TestE2E_RejectsBadConfig(t *testing.T) {
 		"bad traces URL": {args: replaced(`traces_url: ""`, "traces_url: tempo:4318"), wantErr: "telemetry.traces_url"},
 		"bad proxy CIDR": {
 			args: replaced("server:\n", "server:\n  trusted_proxies: [edge]\n"), wantErr: "server.trusted_proxies",
+		},
+		"no team-manager": {
+			args: replaced("url: http://localhost:18079", `url: ""`), wantErr: "team_manager.url",
 		},
 		"no brokers": {args: replaced("brokers: ["+kafkaBroker+"]", "brokers: []"), wantErr: "kafka.brokers is required"},
 		"no service token": {

@@ -32,8 +32,8 @@ type ledgerReader interface {
 
 // SpendReportsController answers the spend reports on the admin API, from
 // the ledger. The ledger records calls a moment after they end, so the last
-// few seconds' calls may not be counted yet. Every handler sits behind the
-// admin token.
+// few seconds' calls may not be counted yet. Every handler sits behind
+// AdminAuth.
 type SpendReportsController struct {
 	ledger ledgerReader
 	auth   *AdminAuth
@@ -61,8 +61,9 @@ func NewSpendReportsController(
 //	@Param			month	query		string	false	"YYYY-MM; this month when left out"
 //	@Success		200		{object}	monthSpendResponse
 //	@Failure		400		{object}	errorBody	"missing or malformed team or month"
-//	@Failure		401		{object}	errorBody	"missing or wrong admin token"
+//	@Failure		401		{object}	errorBody	"not signed in, or wrong admin token"
 //	@Failure		429		{object}	errorBody	"too many failed logins from this IP"
+//	@Failure		503		{object}	errorBody	"who is signed in cannot be checked now"
 //	@Router			/admin/v1/spend/month-to-date [get]
 func (c *SpendReportsController) monthToDate(w http.ResponseWriter, r *http.Request) {
 	teamID := r.URL.Query().Get("team")
@@ -100,8 +101,9 @@ func (c *SpendReportsController) monthToDate(w http.ResponseWriter, r *http.Requ
 //	@Param			group_by	query		string	true	"what to total by"	Enums(team, model, day)
 //	@Success		200			{object}	spendReportResponse
 //	@Failure		400			{object}	errorBody	"missing or malformed dates, a bad period or group_by"
-//	@Failure		401			{object}	errorBody	"missing or wrong admin token"
+//	@Failure		401			{object}	errorBody	"not signed in, or wrong admin token"
 //	@Failure		429			{object}	errorBody	"too many failed logins from this IP"
+//	@Failure		503			{object}	errorBody	"who is signed in cannot be checked now"
 //	@Router			/admin/v1/reports/spend [get]
 func (c *SpendReportsController) spendReport(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
@@ -147,8 +149,9 @@ func (c *SpendReportsController) spendReport(w http.ResponseWriter, r *http.Requ
 //	@Produce		json
 //	@Security		AdminToken
 //	@Success		200	{object}	keyActivityList
-//	@Failure		401	{object}	errorBody	"missing or wrong admin token"
+//	@Failure		401	{object}	errorBody	"not signed in, or wrong admin token"
 //	@Failure		429	{object}	errorBody	"too many failed logins from this IP"
+//	@Failure		503	{object}	errorBody	"who is signed in cannot be checked now"
 //	@Router			/admin/v1/keys/last-used [get]
 func (c *SpendReportsController) keysLastUsed(w http.ResponseWriter, r *http.Request) {
 	activities, err := c.ledger.KeysLastUsed(r.Context())
