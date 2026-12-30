@@ -54,6 +54,7 @@ type configuration struct {
 	Server      serverConfiguration      `yaml:"server"`
 	AdminAPI    adminAPIConfiguration    `yaml:"admin_api"`
 	InternalAPI internalAPIConfiguration `yaml:"internal_api"`
+	TeamManager teamManagerConfiguration `yaml:"team_manager"`
 	Database    databaseConfiguration    `yaml:"database"`
 	Kafka       kafkaConfiguration       `yaml:"kafka"`
 	Retention   retentionConfiguration   `yaml:"retention"`
@@ -105,6 +106,12 @@ type internalAPIConfiguration struct {
 	// ServiceTokenEnv names the env var holding the service token the
 	// services share (32+ characters).
 	ServiceTokenEnv string `yaml:"service_token_env"`
+}
+
+// teamManagerConfiguration is where console sessions are checked, with the
+// service token.
+type teamManagerConfiguration struct {
+	URL string `yaml:"url"` // e.g. http://team-manager:8080
 }
 
 // databaseConfiguration is the PostgreSQL pool. The DSN, which holds the
@@ -183,6 +190,9 @@ func (c configuration) validate() error {
 	errs = append(errs, c.Server.validate()...)
 	errs = append(errs, c.Telemetry.validate()...)
 	errs = append(errs, c.Retention.validate()...)
+	if err := checkURL("team_manager.url", c.TeamManager.URL); err != nil {
+		errs = append(errs, err)
+	}
 	if c.Database.MinConns > c.Database.MaxConns {
 		errs = append(errs, errPoolSize)
 	}
@@ -217,9 +227,8 @@ func (t telemetryConfiguration) validate() []error {
 		if setting.value == "" {
 			continue
 		}
-		if parsed, err := url.Parse(setting.value); err != nil ||
-			(parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			errs = append(errs, fmt.Errorf("%s %q: %w", setting.key, setting.value, errInvalidURL))
+		if err := checkURL(setting.key, setting.value); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	return errs
@@ -281,4 +290,13 @@ func validLevel(level string) bool {
 	}
 	var parsed slog.Level
 	return parsed.UnmarshalText([]byte(level)) == nil
+}
+
+// checkURL reports a value that is not an absolute http(s) URL.
+func checkURL(key, value string) error {
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("%s %q: %w", key, value, errInvalidURL)
+	}
+	return nil
 }

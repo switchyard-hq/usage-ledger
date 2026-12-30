@@ -7,7 +7,7 @@
 //	@securityDefinitions.apikey	AdminToken
 //	@in							header
 //	@name						Authorization
-//	@description				"Bearer " followed by the admin token.
+//	@description				"Bearer " and the admin token. The console sends its session cookie instead.
 
 //	@securityDefinitions.apikey	ServiceToken
 //	@in							header

@@ -12,6 +12,7 @@
 ```text
 llm-gateway ──(Kafka: switchyard.usage.v1)──▶ usage-ledger ──▶ PostgreSQL (usage_ledger)
 llm-gateway ──GET /internal/v1/teams/{id}/month-spend──▶ usage-ledger
+usage-ledger ──POST /internal/v1/session-check──▶ team-manager
 edge (/admin/v1/spend/, /admin/v1/reports/, /admin/v1/keys/last-used) ──▶ usage-ledger
 ```
 
@@ -21,6 +22,7 @@ It talks to the other services only through these contracts, whose canonical cop
 |---|---|
 | `events/usage-event.v1.json` | consumes, as consumer group `switchyard-ledger` |
 | `http/usage-ledger-internal.v1.yaml` | serves |
+| `http/team-manager-internal.v1.yaml` | calls, to know who a console session belongs to |
 
 ## What it does
 
@@ -28,6 +30,7 @@ It talks to the other services only through these contracts, whose canonical cop
 |---|---|---|
 | Records usage once | Every usage event becomes one row; a redelivered event (same `event_id`) changes nothing; an event that breaks the contract is skipped and counted | `TestSpendReports_FinanceSeesEveryCallOnce` |
 | Spend reports | Month-to-date spend per team; spend by team, model or day over up to a year; each key's last use | `TestSpendReports_FinanceSeesEveryCallOnce` |
+| Company sign-in | The reports open to anyone signed in to the console, whatever their role, and to the admin token; team-manager is asked on every request, so signing out counts at once | `TestSpendReports_NeedASessionOrTheAdminToken` |
 | Budget seeding | `GET /internal/v1/teams/{team_id}/month-spend?month=YYYY-MM`, behind the shared service token | `TestMonthSpend_*` |
 | Retention | Raw events older than `retention.keep` (90 days) are deleted in batches; daily totals are kept | `internal/app/retention`, `internal/infra/postgres` |
 
@@ -37,13 +40,15 @@ A team the ledger has no usage for has spent 0: team-manager, not the ledger, kn
 
 | Route | Auth | Use |
 |---|---|---|
-| `GET /admin/v1/spend/month-to-date?team=&month=` | admin token | a team's spend in a month |
-| `GET /admin/v1/reports/spend?from=&to=&group_by=team\|model\|day` | admin token | spend report |
-| `GET /admin/v1/keys/last-used` | admin token | each key's last use |
+| `GET /admin/v1/spend/month-to-date?team=&month=` | admin | a team's spend in a month |
+| `GET /admin/v1/reports/spend?from=&to=&group_by=team\|model\|day` | admin | spend report |
+| `GET /admin/v1/keys/last-used` | admin | each key's last use |
 | `GET /internal/v1/teams/{team_id}/month-spend?month=` | service token | budget seeding (never routed by the edge) |
 | `GET /health`, `GET /ready` | none | liveness; readiness (the database answers) |
 | `GET /metrics` | none | Prometheus metrics (`switchyard_ledger_*`, `switchyard_http_*`) |
 | `GET /openapi.yaml`, `GET /docs` | none | the spec, generated from code (`make docs`), and Swagger UI |
+
+*admin* is the console's session cookie or `Authorization: Bearer <admin token>`. While team-manager is down, sessions get a 503 and the admin token still works.
 
 ## Configuration
 
@@ -67,7 +72,7 @@ make cover            # unit, integration and e2e coverage merged; fails under 8
 make docker           # the image, failing over its 30 MB budget
 ```
 
-Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/platform` (config, secrets, logging, telemetry, servers), `resources/` (configs, migrations, queries, contract copies).
+Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/integrations/teammanager` (session check), `internal/platform` (config, secrets, logging, telemetry, servers), `resources/` (configs, migrations, queries, contract copies).
 
 To run the whole system, use the umbrella repo's Docker Compose stack.
 

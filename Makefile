@@ -20,7 +20,7 @@ SQLC_IMAGE ?= sqlc/sqlc:1.30.0
 INTEGRATION_PKGS = $(sort $(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' internal)))
 # The canonical contracts this service's copies must match.
 CONTRACTS_URL ?= https://raw.githubusercontent.com/switchyard-hq/switchyard/main/contracts
-CONTRACTS      = events/usage-event.v1.json http/usage-ledger-internal.v1.yaml
+CONTRACTS      = events/usage-event.v1.json http/usage-ledger-internal.v1.yaml http/team-manager-internal.v1.yaml
 
 .PHONY: help all fmt tidy docs generate lint build docker check-contracts \
 	test test-integration test-e2e cover clean

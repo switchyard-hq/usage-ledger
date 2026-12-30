@@ -31,6 +31,7 @@ import (
 	"github.com/switchyard-hq/usage-ledger/internal/infra/postgres"
 	"github.com/switchyard-hq/usage-ledger/internal/infra/rest"
 	"github.com/switchyard-hq/usage-ledger/internal/infra/usageconsumer"
+	"github.com/switchyard-hq/usage-ledger/internal/integrations/teammanager"
 	"github.com/switchyard-hq/usage-ledger/internal/platform"
 	"github.com/switchyard-hq/usage-ledger/resources/database"
 )
@@ -204,17 +205,18 @@ func newServices(
 	settings configuration, outside *resources, logger *slog.Logger, getenv func(string) string,
 	ledgerMetrics *metrics.Ledger, tracing rest.Tracing,
 ) (services, error) {
+	serviceToken, err := platform.LoadSecret(getenv, settings.InternalAPI.ServiceTokenEnv)
+	if err != nil {
+		return services{}, fmt.Errorf("internal_api: %w", err)
+	}
 	adminToken, err := platform.LoadSecret(getenv, settings.AdminAPI.AdminTokenEnv)
 	if err != nil {
 		return services{}, fmt.Errorf("admin_api: %w", err)
 	}
-	adminAuth, err := rest.NewAdminAuth(adminToken, settings.AdminAPI.MaxFailures, ledgerMetrics, time.Now, logger)
+	adminAuth, err := rest.NewAdminAuth(adminToken, teammanager.NewSessions(settings.TeamManager.URL, serviceToken),
+		settings.AdminAPI.MaxFailures, ledgerMetrics, time.Now, logger)
 	if err != nil {
 		return services{}, fmt.Errorf("admin_api: %w", err)
-	}
-	serviceToken, err := platform.LoadSecret(getenv, settings.InternalAPI.ServiceTokenEnv)
-	if err != nil {
-		return services{}, fmt.Errorf("internal_api: %w", err)
 	}
 	serviceAuth, err := rest.NewServiceAuth(serviceToken)
 	if err != nil {
