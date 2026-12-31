@@ -32,7 +32,9 @@ func TestMonthSpend_ReturnsWhatTheTeamSpentThatMonth(t *testing.T) {
 	teamID, keyID := uuid.NewString(), uuid.NewString()
 	thisMonth := newUsageEvent(teamID, keyID, 3000)
 	lastMonth := newUsageEvent(teamID, keyID, 7000)
-	lastMonth.OccurredAt = lastMonth.OccurredAt.AddDate(0, -1, 0)
+	// The last day of last month: a month before 31 December is "31 November",
+	// which Go takes for 1 December.
+	lastMonth.OccurredAt = lastMonth.OccurredAt.AddDate(0, 0, -lastMonth.OccurredAt.Day())
 	otherTeam := newUsageEvent(uuid.NewString(), keyID, 9000)
 	publish(t, thisMonth, lastMonth, otherTeam)
 
@@ -44,8 +46,12 @@ func TestMonthSpend_ReturnsWhatTheTeamSpentThatMonth(t *testing.T) {
 	answer := get(t, testServiceToken, monthSpendURL(teamID, month))
 	assert.JSONEq(t, `{"team_id":"`+teamID+`","month":"`+month+`","spent_micros":3000}`, answer.body)
 
-	previous := get(t, testServiceToken, monthSpendURL(teamID, lastMonth.OccurredAt.Format("2006-01")))
-	assert.InDelta(t, 7000, previous.decoded(t)["spent_micros"], 0)
+	// Its event may be stored after this month's, so it is waited for too.
+	previousMonth := lastMonth.OccurredAt.Format("2006-01")
+	require.Eventually(t, func() bool {
+		answer := get(t, testServiceToken, monthSpendURL(teamID, previousMonth))
+		return answer.code == http.StatusOK && answer.decoded(t)["spent_micros"] == 7000.0
+	}, ledgerWait, tick, "last month's spend reaches the API")
 	nothing := get(t, testServiceToken, monthSpendURL(uuid.NewString(), month))
 	assert.InDelta(t, 0, nothing.decoded(t)["spent_micros"], 0, "a team with no usage spent 0")
 }
