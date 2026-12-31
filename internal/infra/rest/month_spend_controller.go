@@ -57,8 +57,7 @@ func (c *MonthSpendController) teamMonthSpend(w http.ResponseWriter, r *http.Req
 	}
 	spent, err := c.ledger.MonthToDate(r.Context(), teamID, month)
 	if err != nil {
-		c.log.ErrorContext(r.Context(), "month spend request failed", slog.Any("error", err))
-		writeError(w, http.StatusInternalServerError, codeInternal, "internal error")
+		writeInternalError(w, r, c.log, "month spend request failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, teamMonthSpendResponse{

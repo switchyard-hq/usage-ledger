@@ -173,7 +173,6 @@ func (c *SpendReportsController) writeError(w http.ResponseWriter, r *http.Reque
 	case errors.Is(err, errBadQuery), errors.Is(err, usage.ErrInvalidPeriod), errors.Is(err, usage.ErrInvalidGroupBy):
 		writeError(w, http.StatusBadRequest, codeInvalidRequest, err.Error())
 	default:
-		c.log.ErrorContext(r.Context(), "report request failed", slog.Any("error", err))
-		writeError(w, http.StatusInternalServerError, codeInternal, "internal error")
+		writeInternalError(w, r, c.log, "report request failed", err)
 	}
 }

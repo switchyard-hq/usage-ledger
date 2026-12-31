@@ -131,7 +131,12 @@ func (a *AdminAuth) checkSession(w http.ResponseWriter, r *http.Request) bool {
 	}
 	signedIn, err := a.sessions.SignedIn(r.Context(), cookie.Value)
 	if err != nil {
+		if r.Context().Err() != nil {
+			w.WriteHeader(statusClientClosed)
+			return false
+		}
 		a.log.ErrorContext(r.Context(), "session check failed", slog.Any("error", err))
+		w.Header().Set("Retry-After", "1")
 		writeError(w, http.StatusServiceUnavailable, codeSignInUnavailable, "who is signed in cannot be checked now")
 		return false
 	}
