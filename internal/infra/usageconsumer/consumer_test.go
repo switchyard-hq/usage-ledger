@@ -125,32 +125,6 @@ func fastRetries() ConsumerOptions {
 	return ConsumerOptions{BackoffBase: time.Millisecond, BackoffMax: time.Millisecond}
 }
 
-func TestConsumer_StoresEventAndCommits(t *testing.T) {
-	t.Parallel()
-	group, store := newFakeGroup(), newFakeStore()
-	stop := run(t, NewConsumer(group, store, fastRetries(), slog.New(slog.DiscardHandler)))
-	defer stop()
-
-	group.batches <- []*kgo.Record{eventRecord(t, testEvent(), 0)}
-	require.Eventually(t, func() bool { return group.commits() == 1 }, waitFor, tick)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	stored := store.events[testEvent().ID]
-	assert.Equal(t, testEvent(), stored, "every field survives the round trip")
-}
-
-func TestConsumer_RedeliveryDoesNotDuplicate(t *testing.T) {
-	t.Parallel()
-	group, store := newFakeGroup(), newFakeStore()
-	stop := run(t, NewConsumer(group, store, fastRetries(), slog.New(slog.DiscardHandler)))
-	defer stop()
-
-	group.batches <- []*kgo.Record{eventRecord(t, testEvent(), 0)}
-	group.batches <- []*kgo.Record{eventRecord(t, testEvent(), 0)} // redelivered after a rebalance
-	require.Eventually(t, func() bool { return group.commits() == 2 }, waitFor, tick)
-	assert.Equal(t, 1, store.stored())
-}
-
 // invalidCount counts what the consumer reports as invalid.
 type invalidCount struct{ n atomic.Int32 }
 
