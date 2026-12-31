@@ -1,20 +1,8 @@
 //go:build e2e
 
-// Package main_test is the usage ledger's end-to-end spec. It runs the real
-// Run, wired the way production wires it, against a real PostgreSQL and
-// Kafka (in containers). The gateway is played by the tests: they publish
-// usage events to the usage topic as llm-gateway does, and call the
-// month-spend API as its budget seeding does.
-//
-// TestMain mirrors main.go step by step: it starts the resources the
-// service needs, points the shipped test profile at them, starts the
-// service and waits until it is healthy, runs the scenarios, then shuts the
-// service down gracefully and closes the resources.
-//
-// main_test.go holds the harness and the startup scenarios (config, logs,
-// a clean stop). Every other file covers one use case end to end:
-// spend_reports_test.go (recording usage and the finance reports) and
-// month_spend_test.go (the internal API the gateway seeds budgets from).
+// Package main_test is the usage ledger's end-to-end spec: the real Run over
+// PostgreSQL and Kafka in containers. This file holds the harness and the
+// startup scenarios; every other file covers the use case it is named after.
 package main_test
 
 import (
