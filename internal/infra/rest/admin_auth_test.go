@@ -48,15 +48,15 @@ func TestAdminAuth_Sessions(t *testing.T) {
 		"session over":      {fakeSessions{}, http.StatusUnauthorized, httpapi.CodeUnauthorized},
 		"team-manager down": {fakeSessions{err: errors.New("refused")}, http.StatusServiceUnavailable, codeSignInUnavailable},
 	}
-	for name, tc := range tests {
+	for name, testCase := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/v1/keys/last-used", nil)
 			request.Header.Set("Cookie", sessionCookie+"=session")
 			recorder := httptest.NewRecorder()
-			newLedgerHandler(t, handlerOptions{sessions: tc.sessions}).ServeHTTP(recorder, request)
-			assert.Equal(t, tc.want, recorder.Code)
-			assert.Contains(t, recorder.Body.String(), tc.code)
+			newLedgerHandler(t, handlerOptions{sessions: testCase.sessions}).ServeHTTP(recorder, request)
+			assert.Equal(t, testCase.want, recorder.Code)
+			assert.Contains(t, recorder.Body.String(), testCase.code)
 		})
 	}
 }

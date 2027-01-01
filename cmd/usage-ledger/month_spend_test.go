@@ -102,14 +102,14 @@ func TestMonthSpend_ResponseMatchesTheContract(t *testing.T) {
 		"bad month": {monthSpendURL(uuid.NewString(), "2026-13"), testServiceToken, "ErrorResponse", http.StatusBadRequest},
 		"no token":  {monthSpendURL(uuid.NewString(), month), "", "ErrorResponse", http.StatusUnauthorized},
 	}
-	for name, tc := range tests {
+	for name, testCase := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			answer := get(t, tc.token, tc.url)
-			require.Equal(t, tc.status, answer.code, answer.body)
+			answer := get(t, testCase.token, testCase.url)
+			require.Equal(t, testCase.status, answer.code, answer.body)
 			body, err := jsonschema.UnmarshalJSON(strings.NewReader(answer.body))
 			require.NoError(t, err)
-			assert.NoError(t, contractSchema(t, tc.schema).Validate(body), answer.body)
+			assert.NoError(t, contractSchema(t, testCase.schema).Validate(body), answer.body)
 		})
 	}
 }

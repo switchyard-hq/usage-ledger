@@ -198,7 +198,7 @@ func toTotals[Row any](rows []Row, shape func(Row) queries.SpendByTeamRow) []usa
 	return totals
 }
 
-// clampInt32 fits v into an int32 column, saturating at its bounds.
-func clampInt32(v int) int32 {
-	return int32(min(max(v, math.MinInt32), math.MaxInt32))
+// clampInt32 fits value into an int32 column, saturating at its bounds.
+func clampInt32(value int) int32 {
+	return int32(min(max(value, math.MinInt32), math.MaxInt32))
 }
