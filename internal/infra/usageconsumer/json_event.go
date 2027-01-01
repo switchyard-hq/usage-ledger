@@ -2,9 +2,9 @@ package usageconsumer
 
 import "time"
 
-// wireEvent is a usage event as it travels on Topic: the JSON the gateway
+// jsonEvent is a usage event as it travels on Topic: the JSON the gateway
 // publishes, described by resources/contracts/events/usage-event.v1.json.
-type wireEvent struct {
+type jsonEvent struct {
 	SchemaVersion    int       `json:"schema_version"`
 	EventID          string    `json:"event_id"`
 	RequestID        string    `json:"request_id"`

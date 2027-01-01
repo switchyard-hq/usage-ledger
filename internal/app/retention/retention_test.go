@@ -88,7 +88,7 @@ func TestJob_Defaults(t *testing.T) {
 	assert.WithinRange(t, store.cutoffs[0], before.Add(-DefaultKeep), time.Now().Add(-DefaultKeep),
 		"90 days by default")
 	assert.Equal(t, []int{DefaultBatchSize}, store.batches)
-	assert.Equal(t, DefaultEvery, job.opts.Every)
+	assert.Equal(t, DefaultEvery, job.options.Every)
 }
 
 func TestJob_LogsSkipsAndFailures(t *testing.T) {

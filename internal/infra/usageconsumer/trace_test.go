@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switchyard-hq/go-service-kit/kafka"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -22,13 +23,13 @@ func TestConsumer_TheLedgerJoinsTheRequestsTrace(t *testing.T) {
 	ctx, request := tracer.Start(t.Context(), "POST /v1/chat/completions")
 	record := eventRecord(t, testEvent(), 41)
 	record.Partition = 2
-	propagation.TraceContext{}.Inject(ctx, headers{record}) // as llm-gateway's publisher does
+	propagation.TraceContext{}.Inject(ctx, kafka.RecordHeaders{Record: record}) // as llm-gateway's publisher does
 	request.End()
 
 	group, store := newFakeGroup(), newFakeStore()
-	opts := fastRetries()
-	opts.Tracer, opts.Propagator = tracer, propagation.TraceContext{}
-	stop := run(t, NewConsumer(group, store, opts, slog.New(slog.DiscardHandler)))
+	options := fastRetries()
+	options.Tracer, options.Propagator = tracer, propagation.TraceContext{}
+	stop := run(t, NewConsumer(group, store, options, slog.New(slog.DiscardHandler)))
 	group.batches <- []*kgo.Record{record, {Topic: Topic, Value: []byte("not json"), Offset: 42}}
 	require.Eventually(t, func() bool { return group.commits() == 2 }, waitFor, tick)
 	stop()
@@ -45,15 +46,4 @@ func TestConsumer_TheLedgerJoinsTheRequestsTrace(t *testing.T) {
 	assert.Contains(t, stored.Attributes(), attribute.Int64("messaging.kafka.offset", 41))
 	assert.False(t, invalid.Parent().IsValid(), "a record without trace context starts its own trace")
 	assert.Equal(t, codes.Error, invalid.Status().Code)
-}
-
-func TestHeaders_SetReplacesAndKeysLists(t *testing.T) {
-	t.Parallel()
-	record := &kgo.Record{Headers: []kgo.RecordHeader{{Key: "request_id", Value: []byte("req-1")}}}
-	carrier := headers{record}
-	carrier.Set("traceparent", "a")
-	carrier.Set("traceparent", "b")
-	assert.Equal(t, "b", carrier.Get("traceparent"))
-	assert.Empty(t, carrier.Get("missing"))
-	assert.Equal(t, []string{"request_id", "traceparent"}, carrier.Keys())
 }

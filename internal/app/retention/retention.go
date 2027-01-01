@@ -33,31 +33,31 @@ type Options struct {
 
 // Job deletes raw usage events older than Keep, every Every.
 type Job struct {
-	store pruner
-	opts  Options
-	log   *slog.Logger
+	store   pruner
+	options Options
+	log     *slog.Logger
 }
 
 // New returns a job over store.
-func New(store pruner, opts Options, log *slog.Logger) *Job {
-	if opts.Keep <= 0 {
-		opts.Keep = DefaultKeep
+func New(store pruner, options Options, log *slog.Logger) *Job {
+	if options.Keep <= 0 {
+		options.Keep = DefaultKeep
 	}
-	if opts.Every <= 0 {
-		opts.Every = DefaultEvery
+	if options.Every <= 0 {
+		options.Every = DefaultEvery
 	}
-	if opts.BatchSize <= 0 {
-		opts.BatchSize = DefaultBatchSize
+	if options.BatchSize <= 0 {
+		options.BatchSize = DefaultBatchSize
 	}
-	if opts.Now == nil {
-		opts.Now = time.Now
+	if options.Now == nil {
+		options.Now = time.Now
 	}
-	return &Job{store: store, opts: opts, log: log}
+	return &Job{store: store, options: options, log: log}
 }
 
 // Run prunes once at start, then every Every, until ctx ends.
 func (j *Job) Run(ctx context.Context) {
-	ticker := time.NewTicker(j.opts.Every)
+	ticker := time.NewTicker(j.options.Every)
 	defer ticker.Stop()
 	for {
 		j.RunOnce(ctx)
@@ -71,11 +71,11 @@ func (j *Job) Run(ctx context.Context) {
 
 // RunOnce deletes the raw events older than Keep and logs what it did.
 func (j *Job) RunOnce(ctx context.Context) {
-	start := j.opts.Now()
-	cutoff := start.Add(-j.opts.Keep).UTC()
-	deleted, ran, err := j.store.Prune(ctx, cutoff, j.opts.BatchSize)
+	start := j.options.Now()
+	cutoff := start.Add(-j.options.Keep).UTC()
+	deleted, ran, err := j.store.Prune(ctx, cutoff, j.options.BatchSize)
 	attrs := []any{
-		slog.Time("cutoff", cutoff), slog.Int64("deleted", deleted), slog.Duration("took", j.opts.Now().Sub(start)),
+		slog.Time("cutoff", cutoff), slog.Int64("deleted", deleted), slog.Duration("took", j.options.Now().Sub(start)),
 	}
 	switch {
 	case err != nil && ctx.Err() == nil:

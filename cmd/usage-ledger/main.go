@@ -2,10 +2,7 @@
 // gateway call's usage event from Kafka into PostgreSQL, keeps the daily
 // spend totals, deletes old raw events, and serves the spend reports (admin
 // API) and the month-spend API the gateway seeds its budgets from.
-//
-// This file is the composition root: it opens every resource the service
-// uses, injects them into the services, builds the HTTP server, and owns
-// startup and graceful shutdown. Business logic never goes here.
+// It is the composition root: wiring, startup and graceful shutdown only.
 package main
 
 import (
@@ -77,17 +74,17 @@ func Run(ctx context.Context, logOutput io.Writer, args []string, getenv func(st
 	ledgerMetrics := metrics.NewLedger(registry)
 	tracing := httpapi.Tracing{Tracer: serviceTelemetry.Tracer.Tracer(tracerName), Propagator: serviceTelemetry.Propagator}
 
-	outside, err := openResources(ctx, settings, logger, getenv)
+	external, err := openResources(ctx, settings, logger, getenv)
 	if err != nil {
 		return err
 	}
-	defer outside.close()
+	defer external.close()
 
-	ledgerServices, err := newServices(settings, outside, logger, getenv, ledgerMetrics, tracing)
+	ledgerServices, err := newServices(settings, external, logger, getenv, ledgerMetrics, tracing)
 	if err != nil {
 		return err
 	}
-	health := httpserver.NewHealth(outside.ready)
+	health := httpserver.NewHealth(external.ready)
 	controllers := ledgerServices.controllers(health)
 	controllers.Metrics = rest.NewMetricsController(prometheusmetrics.Handler(registry))
 	controllers.Requests = prometheusmetrics.NewHTTP(registry, prometheusmetrics.AdminRequestBuckets())
@@ -189,7 +186,7 @@ type services struct {
 
 // newServices builds the services, injecting the resources each one needs.
 func newServices(
-	settings configuration, outside *resources, logger *slog.Logger, getenv func(string) string,
+	settings configuration, external *resources, logger *slog.Logger, getenv func(string) string,
 	ledgerMetrics *metrics.Ledger, tracing httpapi.Tracing,
 ) (services, error) {
 	serviceToken, err := secret.Load(getenv, settings.InternalAPI.ServiceTokenEnv)
@@ -209,10 +206,10 @@ func newServices(
 	if err != nil {
 		return services{}, fmt.Errorf("internal_api: %w", err)
 	}
-	ledger := postgres.NewLedger(outside.databasePool, time.Now)
+	ledger := postgres.NewLedger(external.databasePool, time.Now)
 	return services{
 		ledger: ledger,
-		usageConsumer: usageconsumer.NewConsumer(outside.usageFeed, ledgerMetrics.LedgerStore(ledger),
+		usageConsumer: usageconsumer.NewConsumer(external.usageFeed, ledgerMetrics.LedgerStore(ledger),
 			usageconsumer.ConsumerOptions{
 				Observer: ledgerMetrics, Tracer: tracing.Tracer, Propagator: tracing.Propagator,
 			}, logger),
