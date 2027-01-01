@@ -57,7 +57,7 @@ const (
 	testSession = "SESSIONOFOMAR"
 	// usageTopic is the topic llm-gateway publishes usage events to.
 	usageTopic = "switchyard.usage.v1"
-	// postgresImage must match the umbrella repo's deploy/compose.yaml.
+	// postgresImage must match the switchyard-platform repo's deploy/compose.yaml.
 	postgresImage = "postgres:19-alpine"
 	// testAdminToken and testServiceToken are the tokens the service under
 	// test gets.
