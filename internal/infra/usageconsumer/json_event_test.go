@@ -15,7 +15,7 @@ import (
 )
 
 // usageEventContract is this repo's copy of the usage event schema; CI
-// checks it matches the canonical copy in switchyard-hq/switchyard.
+// checks it matches the canonical copy in switchyard-hq/switchyard-platform.
 const usageEventContract = "../../../resources/contracts/events/usage-event.v1.json"
 
 // testEvent is a usage event as llm-gateway would publish it.

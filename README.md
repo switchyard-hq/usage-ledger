@@ -1,6 +1,6 @@
 # Switchyard usage ledger
 
-**What every team spent, call by call.** The usage ledger is the [Switchyard](https://github.com/switchyard-hq/switchyard) service that records the usage of every LLM call llm-gateway serves, keeps each team's daily spend totals, and answers two questions: what has finance spent (the admin spend reports) and what has this team spent this month (the internal API the gateway seeds its budgets from).
+**What every team spent, call by call.** The usage ledger is the [Switchyard](https://github.com/switchyard-hq/switchyard-platform) service that records the usage of every LLM call llm-gateway serves, keeps each team's daily spend totals, and answers two questions: what has finance spent (the admin spend reports) and what has this team spent this month (the internal API the gateway seeds its budgets from).
 
 [![Quality checks](https://github.com/switchyard-hq/usage-ledger/actions/workflows/quality-checks.yml/badge.svg)](https://github.com/switchyard-hq/usage-ledger/actions/workflows/quality-checks.yml)
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=switchyard-hq_usage-ledger&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=switchyard-hq_usage-ledger)
@@ -16,7 +16,7 @@ usage-ledger ──POST /internal/v1/session-check──▶ team-manager
 edge (/admin/v1/spend/, /admin/v1/reports/, /admin/v1/keys/last-used) ──▶ usage-ledger
 ```
 
-It talks to the other services only through these contracts, whose canonical copies live in the umbrella repo's [`contracts/`](https://github.com/switchyard-hq/switchyard/tree/main/contracts); `resources/contracts/` holds this service's copies, and CI fails if they drift (`make check-contracts`).
+It talks to the other services only through these contracts, whose canonical copies live in the umbrella repo's [`contracts/`](https://github.com/switchyard-hq/switchyard-platform/tree/main/contracts); `resources/contracts/` holds this service's copies, and CI fails if they drift (`make check-contracts`).
 
 | Contract | Role |
 |---|---|
