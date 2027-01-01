@@ -26,12 +26,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switchyard-hq/go-service-kit/containertest"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	main "github.com/switchyard-hq/usage-ledger/cmd/usage-ledger"
-	"github.com/switchyard-hq/usage-ledger/internal/testutil"
 )
 
 const (
@@ -154,12 +154,12 @@ func startContainers() (func(), error) {
 		stopDatabase()
 		return nil, fmt.Errorf("postgres dsn: %w", err)
 	}
-	kafka, err := testutil.StartKafka(ctx, testProfileKafkaPort)
+	kafka, err := containertest.StartKafka(ctx, testProfileKafkaPort)
 	if err != nil {
 		stopDatabase()
 		return nil, err
 	}
-	kafkaBroker = kafka.Broker
+	kafkaBroker = kafka.Addr
 	stop := func() {
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), containerTimeout)
 		defer stopCancel()

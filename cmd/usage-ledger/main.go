@@ -13,17 +13,21 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
-	"runtime/debug"
-	"strconv"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/switchyard-hq/go-service-kit/buildinfo"
+	"github.com/switchyard-hq/go-service-kit/httpapi"
+	"github.com/switchyard-hq/go-service-kit/httpserver"
+	"github.com/switchyard-hq/go-service-kit/logging"
+	"github.com/switchyard-hq/go-service-kit/postgrespool"
+	"github.com/switchyard-hq/go-service-kit/prometheusmetrics"
+	"github.com/switchyard-hq/go-service-kit/secret"
+	"github.com/switchyard-hq/go-service-kit/telemetry"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/switchyard-hq/usage-ledger/internal/app/retention"
@@ -32,7 +36,6 @@ import (
 	"github.com/switchyard-hq/usage-ledger/internal/infra/rest"
 	"github.com/switchyard-hq/usage-ledger/internal/infra/usageconsumer"
 	"github.com/switchyard-hq/usage-ledger/internal/integrations/teammanager"
-	"github.com/switchyard-hq/usage-ledger/internal/platform"
 	"github.com/switchyard-hq/usage-ledger/resources/database"
 )
 
@@ -40,9 +43,6 @@ const (
 	// binaryName names the flag set and the error logged when no config
 	// (and so no service name) could be loaded.
 	binaryName = "usage-ledger"
-	// telemetryFlushTimeout bounds how long shutdown waits for buffered
-	// traces and logs to send.
-	telemetryFlushTimeout = 5 * time.Second
 	// tracerName is the instrumentation scope of the service's spans.
 	tracerName = "github.com/switchyard-hq/usage-ledger"
 )
@@ -66,16 +66,16 @@ func Run(ctx context.Context, logOutput io.Writer, args []string, getenv func(st
 	if err != nil {
 		return err
 	}
-	telemetry, err := platform.SetupTelemetry(ctx, settings.Service.Name, version(), settings.Telemetry.endpoints())
+	serviceTelemetry, err := telemetry.Setup(ctx, settings.Service.Name, buildinfo.Version(), settings.Telemetry)
 	if err != nil {
 		return err
 	}
-	logger := platform.NewLogger(logOutput, settings.Service.Name, version(), settings.Log.Level,
-		telemetryHandlers(telemetry)...)
-	defer flushTelemetry(ctx, telemetry, logger)
-	registry := platform.NewMetricsRegistry()
+	logger := logging.New(logOutput, settings.Service.Name, buildinfo.Version(), settings.Log.Level,
+		serviceTelemetry.LogHandlers...)
+	defer serviceTelemetry.Flush(ctx, logger)
+	registry := prometheusmetrics.NewRegistry()
 	ledgerMetrics := metrics.NewLedger(registry)
-	tracing := rest.Tracing{Tracer: telemetry.Tracer.Tracer(tracerName), Propagator: telemetry.Propagator}
+	tracing := httpapi.Tracing{Tracer: serviceTelemetry.Tracer.Tracer(tracerName), Propagator: serviceTelemetry.Propagator}
 
 	outside, err := openResources(ctx, settings, logger, getenv)
 	if err != nil {
@@ -87,12 +87,11 @@ func Run(ctx context.Context, logOutput io.Writer, args []string, getenv func(st
 	if err != nil {
 		return err
 	}
-	health := platform.NewHealth(outside.ready)
+	health := httpserver.NewHealth(outside.ready)
 	controllers := ledgerServices.controllers(health)
-	controllers.Metrics = rest.NewMetricsController(platform.MetricsHandler(registry))
-	controllers.Requests = metrics.NewHTTP(registry)
-	server := newServer(settings.Server, rest.NewHandler(logger, controllers))
-	debugDone, err := serveDebug(ctx, settings.Server)
+	controllers.Metrics = rest.NewMetricsController(prometheusmetrics.Handler(registry))
+	controllers.Requests = prometheusmetrics.NewHTTP(registry, prometheusmetrics.AdminRequestBuckets())
+	debugDone, err := httpserver.ServeDebug(ctx, settings.Server)
 	if err != nil {
 		return err
 	}
@@ -100,7 +99,7 @@ func Run(ctx context.Context, logOutput io.Writer, args []string, getenv func(st
 	stopBackground := ledgerServices.startBackground(ctx)
 
 	logger.Info("listening", slog.Int("port", settings.Server.Port), slog.String("config", settings.source))
-	err = serve(ctx, server, health, settings.Server)
+	err = httpserver.Serve(ctx, settings.Server, rest.NewHandler(logger, controllers), health)
 	stopBackground()
 	if err != nil {
 		return err
@@ -135,24 +134,23 @@ func openResources(
 func (r *resources) open(
 	ctx context.Context, settings configuration, logger *slog.Logger, getenv func(string) string,
 ) error {
-	dsn, err := platform.LoadSecret(getenv, settings.Database.DSNEnv)
+	dsn, err := secret.Load(getenv, settings.Database.DSNEnv)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
-	if r.databasePool, err = platform.OpenPostgres(ctx, dsn, platform.PostgresPool{
+	if r.databasePool, err = postgrespool.Open(ctx, dsn, postgrespool.Size{
 		MaxConns: settings.Database.MaxConns, MinConns: settings.Database.MinConns,
 	}); err != nil {
 		return err
 	}
 	if settings.Database.Migrate {
-		applied, err := platform.MigratePostgres(ctx, r.databasePool, database.Migrations())
+		applied, err := postgrespool.Migrate(ctx, r.databasePool, database.Migrations())
 		if err != nil {
 			return err
 		}
 		logger.Info("database migrated", slog.Int("applied", applied))
 	}
-	r.usageFeed, err = platform.NewKafkaGroupConsumer(ctx, settings.Kafka.Brokers, settings.Service.Name,
-		platform.KafkaGroup{Name: usageconsumer.Group, Topic: usageconsumer.Topic})
+	r.usageFeed, err = usageconsumer.JoinGroup(ctx, settings.Kafka.Brokers, settings.Service.Name)
 	return err
 }
 
@@ -184,21 +182,21 @@ type services struct {
 	// retentionJob deletes the ledger's old raw events.
 	retentionJob *retention.Job
 	adminAuth    *rest.AdminAuth
-	serviceAuth  *rest.ServiceAuth
-	tracing      rest.Tracing
+	serviceAuth  *httpapi.ServiceAuth
+	tracing      httpapi.Tracing
 	logger       *slog.Logger
 }
 
 // newServices builds the services, injecting the resources each one needs.
 func newServices(
 	settings configuration, outside *resources, logger *slog.Logger, getenv func(string) string,
-	ledgerMetrics *metrics.Ledger, tracing rest.Tracing,
+	ledgerMetrics *metrics.Ledger, tracing httpapi.Tracing,
 ) (services, error) {
-	serviceToken, err := platform.LoadSecret(getenv, settings.InternalAPI.ServiceTokenEnv)
+	serviceToken, err := secret.Load(getenv, settings.InternalAPI.ServiceTokenEnv)
 	if err != nil {
 		return services{}, fmt.Errorf("internal_api: %w", err)
 	}
-	adminToken, err := platform.LoadSecret(getenv, settings.AdminAPI.AdminTokenEnv)
+	adminToken, err := secret.Load(getenv, settings.AdminAPI.AdminTokenEnv)
 	if err != nil {
 		return services{}, fmt.Errorf("admin_api: %w", err)
 	}
@@ -207,7 +205,7 @@ func newServices(
 	if err != nil {
 		return services{}, fmt.Errorf("admin_api: %w", err)
 	}
-	serviceAuth, err := rest.NewServiceAuth(serviceToken)
+	serviceAuth, err := httpapi.NewServiceAuth(serviceToken)
 	if err != nil {
 		return services{}, fmt.Errorf("internal_api: %w", err)
 	}
@@ -229,7 +227,7 @@ func newServices(
 }
 
 // controllers builds the HTTP controllers over the services.
-func (s services) controllers(health *platform.Health) rest.Controllers {
+func (s services) controllers(health *httpserver.Health) rest.Controllers {
 	return rest.Controllers{
 		Health:       rest.NewHealthController(health),
 		Docs:         rest.NewDocsController(),
@@ -251,97 +249,4 @@ func (s services) startBackground(ctx context.Context) (stop func()) {
 		cancel()
 		workers.Wait()
 	}
-}
-
-// telemetryHandlers is the extra log handler that exports logs, when on.
-func telemetryHandlers(telemetry *platform.Telemetry) []slog.Handler {
-	if telemetry.LogHandler == nil {
-		return nil
-	}
-	return []slog.Handler{telemetry.LogHandler}
-}
-
-// flushTelemetry sends the traces and logs still buffered, within
-// telemetryFlushTimeout, even after ctx has ended.
-func flushTelemetry(ctx context.Context, telemetry *platform.Telemetry, logger *slog.Logger) {
-	flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), telemetryFlushTimeout)
-	defer cancel()
-	if err := telemetry.Shutdown(flushCtx); err != nil {
-		logger.Warn("telemetry not all sent before shutdown", slog.Any("error", err))
-	}
-}
-
-// serveDebug serves pprof on the debug port until ctx ends; the returned
-// channel closes when it has stopped. With no debug port it is closed at
-// once. Listening happens before it returns, so a port in use fails
-// startup.
-func serveDebug(ctx context.Context, settings serverConfiguration) (<-chan struct{}, error) {
-	done := make(chan struct{})
-	if settings.DebugPort == 0 {
-		close(done)
-		return done, nil
-	}
-	debugServer := &http.Server{
-		Addr: ":" + strconv.Itoa(settings.DebugPort), Handler: platform.DebugHandler(),
-		ReadHeaderTimeout: settings.ReadHeaderTimeout,
-	}
-	var listenConfig net.ListenConfig
-	listener, err := listenConfig.Listen(ctx, "tcp", debugServer.Addr)
-	if err != nil {
-		return nil, fmt.Errorf("debug port: %w", err)
-	}
-	go func() {
-		defer close(done)
-		_ = platform.Serve(ctx, debugServer, listener, settings.DrainTimeout)
-	}()
-	return done, nil
-}
-
-// newServer builds the HTTP server from the server block.
-func newServer(settings serverConfiguration, handler http.Handler) *http.Server {
-	return &http.Server{
-		Addr:              ":" + strconv.Itoa(settings.Port),
-		Handler:           platform.RealIP(settings.trustedProxies(), handler),
-		ReadHeaderTimeout: settings.ReadHeaderTimeout,
-		IdleTimeout:       settings.IdleTimeout,
-	}
-}
-
-// serve runs server until ctx is done, then shuts down gracefully: /ready
-// turns 503 for the shutdown delay, so load balancers send no more, and then
-// requests in flight get the drain timeout. The two must fit in the
-// platform's grace period (30s on Kubernetes by default).
-func serve(ctx context.Context, server *http.Server, health *platform.Health, settings serverConfiguration) error {
-	serving, stopServing := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopServing()
-	go func() {
-		select {
-		case <-ctx.Done():
-		case <-serving.Done():
-			return // the server stopped by itself
-		}
-		health.SetNotReady()
-		delay := time.NewTimer(settings.ShutdownDelay)
-		defer delay.Stop()
-		<-delay.C
-		stopServing()
-	}()
-	if err := platform.ListenAndServe(serving, server, settings.DrainTimeout); err != nil {
-		return fmt.Errorf("serve: %w", err)
-	}
-	return nil
-}
-
-// version is the VCS revision the binary was built from, or "dev".
-func version() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "dev"
-	}
-	for _, setting := range info.Settings {
-		if setting.Key == "vcs.revision" {
-			return setting.Value
-		}
-	}
-	return "dev"
 }

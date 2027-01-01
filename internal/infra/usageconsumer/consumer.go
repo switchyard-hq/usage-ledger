@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/switchyard-hq/go-service-kit/kafka"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
@@ -202,4 +203,16 @@ func decode(value []byte) (usage.Event, error) {
 		return usage.Event{}, fmt.Errorf("invalid usage event: %w", err)
 	}
 	return event, nil
+}
+
+// JoinGroup connects a member of Group reading Topic; a new group starts at
+// the topic's start. Only Consumer commits offsets, after it has stored the
+// records. Close the client when done: the member leaves the group.
+func JoinGroup(ctx context.Context, brokers []string, clientID string) (*kgo.Client, error) {
+	return kafka.Connect(ctx, brokers, clientID, //nolint:wrapcheck // the kit's error says what failed
+		kgo.ConsumerGroup(Group),
+		kgo.ConsumeTopics(Topic),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.DisableAutoCommit(),
+	)
 }

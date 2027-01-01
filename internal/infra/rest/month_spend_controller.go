@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/switchyard-hq/go-service-kit/httpapi"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/budget"
 )
@@ -21,12 +22,12 @@ type monthSpender interface {
 // (resources/contracts/http/usage-ledger-internal.v1.yaml).
 type MonthSpendController struct {
 	ledger monthSpender
-	auth   *ServiceAuth
+	auth   *httpapi.ServiceAuth
 	log    *slog.Logger
 }
 
 // NewMonthSpendController returns the month-spend controller.
-func NewMonthSpendController(ledger monthSpender, auth *ServiceAuth, log *slog.Logger) *MonthSpendController {
+func NewMonthSpendController(ledger monthSpender, auth *httpapi.ServiceAuth, log *slog.Logger) *MonthSpendController {
 	return &MonthSpendController{ledger: ledger, auth: auth, log: log}
 }
 
@@ -60,7 +61,7 @@ func (c *MonthSpendController) teamMonthSpend(w http.ResponseWriter, r *http.Req
 		writeInternalError(w, r, c.log, "month spend request failed", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, teamMonthSpendResponse{
+	httpapi.WriteJSON(w, http.StatusOK, teamMonthSpendResponse{
 		TeamID: teamID, Month: month.Format(monthFormat), SpentMicros: int64(spent),
 	})
 }
