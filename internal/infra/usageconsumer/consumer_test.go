@@ -135,9 +135,9 @@ func TestConsumer_PoisonMessageSkipped(t *testing.T) {
 	group, store := newFakeGroup(), newFakeStore()
 	var logs syncBuffer
 	invalid := &invalidCount{}
-	opts := fastRetries()
-	opts.Observer = invalid
-	stop := run(t, NewConsumer(group, store, opts, slog.New(slog.NewJSONHandler(&logs, nil))))
+	options := fastRetries()
+	options.Observer = invalid
+	stop := run(t, NewConsumer(group, store, options, slog.New(slog.NewJSONHandler(&logs, nil))))
 	defer stop()
 
 	newer := eventRecord(t, testEvent(), 1)
@@ -214,12 +214,12 @@ func TestConsumer_StoreDownAtShutdownCommitsNothing(t *testing.T) {
 func TestNewConsumer_Defaults(t *testing.T) {
 	t.Parallel()
 	consumer := NewConsumer(newFakeGroup(), newFakeStore(), ConsumerOptions{}, slog.New(slog.DiscardHandler))
-	assert.Equal(t, defaultBackoffBase, consumer.opts.BackoffBase)
-	assert.Equal(t, defaultBackoffMax, consumer.opts.BackoffMax)
-	assert.NotNil(t, consumer.opts.Tracer, "traces nothing, without nil checks")
-	assert.Empty(t, consumer.opts.Propagator.Fields(), "carries nothing, without nil checks")
+	assert.Equal(t, defaultBackoffBase, consumer.options.BackoffBase)
+	assert.Equal(t, defaultBackoffMax, consumer.options.BackoffMax)
+	assert.NotNil(t, consumer.options.Tracer, "traces nothing, without nil checks")
+	assert.Empty(t, consumer.options.Propagator.Fields(), "carries nothing, without nil checks")
 	consumer = NewConsumer(newFakeGroup(), newFakeStore(), ConsumerOptions{BackoffBase: time.Minute}, nil)
-	assert.Equal(t, time.Minute, consumer.opts.BackoffMax, "never below the minimum")
+	assert.Equal(t, time.Minute, consumer.options.BackoffMax, "never below the minimum")
 }
 
 // syncBuffer is a bytes.Buffer safe for the consumer's goroutine to log to.

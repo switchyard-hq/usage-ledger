@@ -26,7 +26,7 @@ func TestSessions_SignedIn(t *testing.T) {
 		"not an answer":      {http.StatusOK, `<html>`, false, "check a session"},
 		"answer without end": {http.StatusOK, `{"person":`, false, "check a session"},
 	}
-	for name, tc := range tests {
+	for name, testCase := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,16 +35,16 @@ func TestSessions_SignedIn(t *testing.T) {
 				assert.Equal(t, "POST /internal/v1/session-check", r.Method+" "+r.URL.Path)
 				assert.Equal(t, "Bearer service-token", r.Header.Get("Authorization"))
 				assert.JSONEq(t, `{"session":"a \"session\""}`, string(body))
-				w.WriteHeader(tc.status)
-				_, _ = io.WriteString(w, tc.answer)
+				w.WriteHeader(testCase.status)
+				_, _ = io.WriteString(w, testCase.answer)
 			}))
 			defer server.Close()
 			got, err := NewSessions(server.URL+"/", "service-token").SignedIn(t.Context(), `a "session"`)
-			assert.Equal(t, tc.want, got)
-			if tc.wantErr == "" {
+			assert.Equal(t, testCase.want, got)
+			if testCase.wantErr == "" {
 				require.NoError(t, err)
 			} else {
-				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, err, testCase.wantErr)
 			}
 		})
 	}

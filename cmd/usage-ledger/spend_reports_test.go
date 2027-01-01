@@ -42,13 +42,10 @@ func ledgerOf(t *testing.T, pool *pgxpool.Pool, teamID string) ledgerRows {
 	return rows
 }
 
-// TestSpendReports_FinanceSeesEveryCallOnce: every usage event the gateway
-// publishes is read into the ledger once, even when Kafka delivers it
-// twice: one row per event, added once to the team's daily totals, and the
-// key's last use recorded. The admin API's spend reports show the same
-// totals. An event that breaks the contract is skipped, not retried.
-// (Which replica counts a duplicate depends on the group's partition
-// assignment, so the counters are checked in internal/infra/metrics.)
+// TestSpendReports_FinanceSeesEveryCallOnce: an event counts once in the
+// ledger and the spend reports even when Kafka delivers it twice, and one that
+// breaks the contract is skipped. Counters are checked in internal/infra/metrics:
+// which replica counts a duplicate depends on the partition assignment.
 func TestSpendReports_FinanceSeesEveryCallOnce(t *testing.T) {
 	t.Parallel()
 	teamID, keyID := uuid.NewString(), uuid.NewString()

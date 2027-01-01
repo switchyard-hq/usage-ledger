@@ -143,12 +143,12 @@ func (l *Ledger) KeysLastUsed(ctx context.Context) ([]usage.KeyActivity, error) 
 // the totals alone. One replica prunes at a time: if another holds the
 // retention lock, Prune returns at once with ran false.
 func (l *Ledger) Prune(ctx context.Context, cutoff time.Time, batch int) (deleted int64, ran bool, err error) {
-	conn, err := l.pool.Acquire(ctx)
+	connection, err := l.pool.Acquire(ctx)
 	if err != nil {
 		return 0, false, fmt.Errorf("acquire a connection to prune: %w", err)
 	}
-	defer conn.Release()
-	query := queries.New(conn) // the lock is per session: every call uses this connection
+	defer connection.Release()
+	query := queries.New(connection) // the lock is per session: every call uses this connection
 	locked, err := query.TryLockRetention(ctx)
 	if err != nil {
 		return 0, false, fmt.Errorf("take the retention lock: %w", err)
@@ -166,7 +166,7 @@ func (l *Ledger) Prune(ctx context.Context, cutoff time.Time, batch int) (delete
 		}
 		if unlockErr != nil {
 			// Closing the session releases the lock; the pool replaces it.
-			_ = conn.Hijack().Close(unlockCtx)
+			_ = connection.Hijack().Close(unlockCtx)
 			err = errors.Join(err, fmt.Errorf("release the retention lock: %w", unlockErr))
 		}
 	}()
@@ -189,16 +189,16 @@ func (l *Ledger) Prune(ctx context.Context, cutoff time.Time, batch int) (delete
 func toTotals[Row any](rows []Row, shape func(Row) queries.SpendByTeamRow) []usage.Total {
 	totals := make([]usage.Total, len(rows))
 	for i, row := range rows {
-		r := shape(row)
+		columns := shape(row)
 		totals[i] = usage.Total{
-			Group: r.Grouping, PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens,
-			Cost: budget.Micros(r.CostMicros), Requests: r.Requests,
+			Group: columns.Grouping, PromptTokens: columns.PromptTokens, CompletionTokens: columns.CompletionTokens,
+			Cost: budget.Micros(columns.CostMicros), Requests: columns.Requests,
 		}
 	}
 	return totals
 }
 
-// clampInt32 fits v into an int32 column, saturating at its bounds.
-func clampInt32(v int) int32 {
-	return int32(min(max(v, math.MinInt32), math.MaxInt32))
+// clampInt32 fits value into an int32 column, saturating at its bounds.
+func clampInt32(value int) int32 {
+	return int32(min(max(value, math.MinInt32), math.MaxInt32))
 }

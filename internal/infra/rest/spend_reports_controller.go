@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/switchyard-hq/go-service-kit/httpapi"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/budget"
 	"github.com/switchyard-hq/usage-ledger/internal/domain/usage"
@@ -84,7 +85,7 @@ func (c *SpendReportsController) monthToDate(w http.ResponseWriter, r *http.Requ
 		c.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, monthSpendResponse{
+	httpapi.WriteJSON(w, http.StatusOK, monthSpendResponse{
 		TeamID: teamID, Month: month.UTC().Format(monthFormat), CostMicros: int64(spent),
 	})
 }
@@ -138,7 +139,7 @@ func (c *SpendReportsController) spendReport(w http.ResponseWriter, r *http.Requ
 			CostMicros: int64(total.Cost), Requests: total.Requests,
 		}
 	}
-	writeJSON(w, http.StatusOK, report)
+	httpapi.WriteJSON(w, http.StatusOK, report)
 }
 
 // keysLastUsed answers GET /admin/v1/keys/last-used.
@@ -163,7 +164,7 @@ func (c *SpendReportsController) keysLastUsed(w http.ResponseWriter, r *http.Req
 	for i, activity := range activities {
 		list.Data[i] = keyActivity{KeyID: activity.KeyID, TeamID: activity.TeamID, LastUsedAt: activity.LastUsedAt}
 	}
-	writeJSON(w, http.StatusOK, list)
+	httpapi.WriteJSON(w, http.StatusOK, list)
 }
 
 // writeError answers a bad query with 400 and anything else with 500,

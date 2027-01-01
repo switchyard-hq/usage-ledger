@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/switchyard-hq/go-service-kit/kafka"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
@@ -78,22 +79,22 @@ type Observer interface {
 // a rebalance may hand uncommitted records to another replica, and the
 // store ignores events it already has.
 type Consumer struct {
-	client groupConsumer
-	store  recorder
-	opts   ConsumerOptions
-	log    *slog.Logger
+	client  groupConsumer
+	store   recorder
+	options ConsumerOptions
+	log     *slog.Logger
 }
 
 // NewConsumer returns a consumer that stores what client reads in store.
-func NewConsumer(client groupConsumer, store recorder, opts ConsumerOptions, log *slog.Logger) *Consumer {
-	if opts.BackoffBase <= 0 {
-		opts.BackoffBase = defaultBackoffBase
+func NewConsumer(client groupConsumer, store recorder, options ConsumerOptions, log *slog.Logger) *Consumer {
+	if options.BackoffBase <= 0 {
+		options.BackoffBase = defaultBackoffBase
 	}
-	if opts.BackoffMax < opts.BackoffBase {
-		opts.BackoffMax = max(defaultBackoffMax, opts.BackoffBase)
+	if options.BackoffMax < options.BackoffBase {
+		options.BackoffMax = max(defaultBackoffMax, options.BackoffBase)
 	}
-	opts.Tracer, opts.Propagator = orNoTracer(opts.Tracer), orNoPropagator(opts.Propagator)
-	return &Consumer{client: client, store: store, opts: opts, log: log}
+	options.Tracer, options.Propagator = orNoTracer(options.Tracer), orNoPropagator(options.Propagator)
+	return &Consumer{client: client, store: store, options: options, log: log}
 }
 
 // Run stores events until ctx ends. A record that is not a valid event is
@@ -111,7 +112,7 @@ func (c *Consumer) Run(ctx context.Context) {
 		})
 		var done []*kgo.Record
 		for _, record := range fetches.Records() {
-			if !c.handle(ctx, record) {
+			if !c.processRecord(ctx, record) {
 				break // ctx ended while the store failed: it is read again after a restart
 			}
 			done = append(done, record)
@@ -120,11 +121,11 @@ func (c *Consumer) Run(ctx context.Context) {
 	}
 }
 
-// handle stores record's event and reports whether the record is done
+// processRecord stores record's event and reports whether the record is done
 // (stored, or skipped as invalid).
-func (c *Consumer) handle(ctx context.Context, record *kgo.Record) bool {
-	ctx = c.opts.Propagator.Extract(ctx, headers{record})
-	ctx, span := c.opts.Tracer.Start(ctx, "process "+record.Topic, trace.WithSpanKind(trace.SpanKindConsumer),
+func (c *Consumer) processRecord(ctx context.Context, record *kgo.Record) bool {
+	ctx = c.options.Propagator.Extract(ctx, kafka.RecordHeaders{Record: record})
+	ctx, span := c.options.Tracer.Start(ctx, "process "+record.Topic, trace.WithSpanKind(trace.SpanKindConsumer),
 		processAttributes(record))
 	defer span.End()
 	event, err := decode(record.Value)
@@ -132,14 +133,14 @@ func (c *Consumer) handle(ctx context.Context, record *kgo.Record) bool {
 		span.SetStatus(codes.Error, "invalid usage event")
 		c.log.ErrorContext(ctx, "invalid usage event skipped", slog.Int("partition", int(record.Partition)),
 			slog.Int64("offset", record.Offset), slog.Any("error", err))
-		if c.opts.Observer != nil {
-			c.opts.Observer.InvalidEvent(ctx)
+		if c.options.Observer != nil {
+			c.options.Observer.InvalidEvent(ctx)
 		}
 		return true
 	}
-	pause := c.opts.BackoffBase
+	pause := c.options.BackoffBase
 	for {
-		if err := c.attempt(ctx, event); err == nil {
+		if err := c.attemptStore(ctx, event); err == nil {
 			return true
 		} else if ctx.Err() == nil {
 			span.AddEvent("store failed; retrying")
@@ -153,12 +154,12 @@ func (c *Consumer) handle(ctx context.Context, record *kgo.Record) bool {
 			return false
 		case <-timer.C:
 		}
-		pause = min(pause+pause, c.opts.BackoffMax) // doubles each time
+		pause = min(pause+pause, c.options.BackoffMax) // doubles each time
 	}
 }
 
-// attempt makes one attempt to store event, on a context that outlives ctx.
-func (c *Consumer) attempt(ctx context.Context, event usage.Event) error {
+// attemptStore makes one attempt to store event, on a context that outlives ctx.
+func (c *Consumer) attemptStore(ctx context.Context, event usage.Event) error {
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	if _, err := c.store.Record(recordCtx, event); err != nil {
@@ -182,24 +183,36 @@ func (c *Consumer) commit(ctx context.Context, records []*kgo.Record) {
 
 // decode reads a record's value as a valid usage event.
 func decode(value []byte) (usage.Event, error) {
-	var wire wireEvent
-	if err := json.Unmarshal(value, &wire); err != nil {
+	var body jsonEvent
+	if err := json.Unmarshal(value, &body); err != nil {
 		return usage.Event{}, fmt.Errorf("decode usage event: %w", err)
 	}
-	if wire.SchemaVersion != usage.SchemaVersion {
-		return usage.Event{}, fmt.Errorf("%w %d", errUnknownSchema, wire.SchemaVersion)
+	if body.SchemaVersion != usage.SchemaVersion {
+		return usage.Event{}, fmt.Errorf("%w %d", errUnknownSchema, body.SchemaVersion)
 	}
 	event := usage.Event{
-		ID: wire.EventID, RequestID: wire.RequestID, TeamID: wire.TeamID, KeyID: wire.KeyID,
-		Provider: wire.Provider, Model: wire.Model,
-		PromptTokens: wire.PromptTokens, CompletionTokens: wire.CompletionTokens,
-		ReasoningTokens: wire.ReasoningTokens, Cost: budget.Micros(wire.CostMicros),
-		UsageEstimated: wire.UsageEstimated, Status: wire.Status,
-		Latency: time.Duration(wire.LatencyMS) * time.Millisecond, FallbackCount: wire.FallbackCount,
-		Streamed: wire.Streamed, OccurredAt: wire.OccurredAt,
+		ID: body.EventID, RequestID: body.RequestID, TeamID: body.TeamID, KeyID: body.KeyID,
+		Provider: body.Provider, Model: body.Model,
+		PromptTokens: body.PromptTokens, CompletionTokens: body.CompletionTokens,
+		ReasoningTokens: body.ReasoningTokens, Cost: budget.Micros(body.CostMicros),
+		UsageEstimated: body.UsageEstimated, Status: body.Status,
+		Latency: time.Duration(body.LatencyMS) * time.Millisecond, FallbackCount: body.FallbackCount,
+		Streamed: body.Streamed, OccurredAt: body.OccurredAt,
 	}
 	if err := event.Validate(); err != nil {
 		return usage.Event{}, fmt.Errorf("invalid usage event: %w", err)
 	}
 	return event, nil
+}
+
+// JoinGroup connects a member of Group reading Topic; a new group starts at
+// the topic's start. Only Consumer commits offsets, after it has stored the
+// records. Close the client when done: the member leaves the group.
+func JoinGroup(ctx context.Context, brokers []string, clientID string) (*kgo.Client, error) {
+	return kafka.Connect(ctx, brokers, clientID, //nolint:wrapcheck // the kit's error says what failed
+		kgo.ConsumerGroup(Group),
+		kgo.ConsumeTopics(Topic),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.DisableAutoCommit(),
+	)
 }

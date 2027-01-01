@@ -30,9 +30,9 @@ const (
 	ByDay   GroupBy = "day"
 )
 
-// ParseGroupBy returns the grouping named s, or ErrInvalidGroupBy.
-func ParseGroupBy(s string) (GroupBy, error) {
-	switch group := GroupBy(s); group {
+// ParseGroupBy returns the grouping called name, or ErrInvalidGroupBy.
+func ParseGroupBy(name string) (GroupBy, error) {
+	switch group := GroupBy(name); group {
 	case ByTeam, ByModel, ByDay:
 		return group, nil
 	default:

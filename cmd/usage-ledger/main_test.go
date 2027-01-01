@@ -26,12 +26,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/switchyard-hq/go-service-kit/containertest"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	main "github.com/switchyard-hq/usage-ledger/cmd/usage-ledger"
-	"github.com/switchyard-hq/usage-ledger/internal/testutil"
 )
 
 const (
@@ -154,12 +154,12 @@ func startContainers() (func(), error) {
 		stopDatabase()
 		return nil, fmt.Errorf("postgres dsn: %w", err)
 	}
-	kafka, err := testutil.StartKafka(ctx, testProfileKafkaPort)
+	kafka, err := containertest.StartKafka(ctx, testProfileKafkaPort)
 	if err != nil {
 		stopDatabase()
 		return nil, err
 	}
-	kafkaBroker = kafka.Broker
+	kafkaBroker = kafka.Addr
 	stop := func() {
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), containerTimeout)
 		defer stopCancel()
@@ -525,10 +525,10 @@ func TestE2E_RejectsBadConfig(t *testing.T) {
 		"stray argument":  {args: append(configFile(valid), "extra"), wantErr: "unexpected arguments"},
 		"profile default": {args: nil, wantErr: "resources/config/configuration-local.yaml"},
 	}
-	for name, tc := range tests {
+	for name, testCase := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			getenv := tc.getenv
+			getenv := testCase.getenv
 			if getenv == nil {
 				getenv = testEnv
 			}
@@ -536,8 +536,8 @@ func TestE2E_RejectsBadConfig(t *testing.T) {
 			// the timeout turns that into a failure, not a hang.
 			ctx, cancel := context.WithTimeout(t.Context(), waitFor)
 			defer cancel()
-			err := main.Run(ctx, io.Discard, tc.args, getenv)
-			require.ErrorContains(t, err, tc.wantErr)
+			err := main.Run(ctx, io.Discard, testCase.args, getenv)
+			require.ErrorContains(t, err, testCase.wantErr)
 		})
 	}
 }

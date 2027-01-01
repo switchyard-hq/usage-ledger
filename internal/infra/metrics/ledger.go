@@ -1,3 +1,7 @@
+// Package metrics turns what the usage ledger observes into Prometheus
+// metrics. The app, rest and usageconsumer packages declare small observer
+// interfaces; the types here implement them, so nothing outside this
+// package imports Prometheus collectors.
 package metrics
 
 import (
@@ -5,6 +9,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/switchyard-hq/go-service-kit/prometheusmetrics"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/usage"
 )
@@ -41,19 +46,19 @@ type Ledger struct {
 
 // NewLedger registers the ledger's metrics on registry.
 func NewLedger(registry prometheus.Registerer) *Ledger {
-	factory := metricFactory{registry}
+	factory := prometheusmetrics.NewFactory(registry)
 	return &Ledger{
-		adminAuthFailures: factory.counter("admin_auth_failures_total",
+		adminAuthFailures: factory.Counter("admin_auth_failures_total",
 			"Admin API requests with a missing or wrong admin token.").WithLabelValues(),
-		ledgerEvents: factory.counter("ledger_events_total",
+		ledgerEvents: factory.Counter("ledger_events_total",
 			"Usage events read into the ledger, by result (inserted, duplicate, invalid).", "result"),
-		ledgerErrors: factory.counter("ledger_store_errors_total",
+		ledgerErrors: factory.Counter("ledger_store_errors_total",
 			"Failed attempts to store a usage event; the consumer retries them.").WithLabelValues(),
-		ledgerStore: factory.histogram("ledger_store_duration_seconds",
+		ledgerStore: factory.Histogram("ledger_store_duration_seconds",
 			"Time to store one usage event and its totals.", storeBuckets()).WithLabelValues(),
-		retentionDeleted: factory.counter("ledger_retention_deleted_total",
+		retentionDeleted: factory.Counter("ledger_retention_deleted_total",
 			"Raw usage events deleted by the retention job.").WithLabelValues(),
-		retentionRuns: factory.counter("ledger_retention_runs_total",
+		retentionRuns: factory.Counter("ledger_retention_runs_total",
 			"Retention runs, by result (done, skipped while another replica ran it, failed).", "result"),
 	}
 }
@@ -91,7 +96,7 @@ func (l *Ledger) LedgerStore(next recorder) *LedgerStore {
 func (s *LedgerStore) Record(ctx context.Context, event usage.Event) (bool, error) {
 	start := time.Now()
 	inserted, err := s.next.Record(ctx, event)
-	observe(ctx, s.metrics.ledgerStore, time.Since(start))
+	prometheusmetrics.ObserveDuration(ctx, s.metrics.ledgerStore, time.Since(start))
 	switch {
 	case err != nil:
 		s.metrics.ledgerErrors.Inc()

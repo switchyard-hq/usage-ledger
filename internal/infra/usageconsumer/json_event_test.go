@@ -34,7 +34,7 @@ func encode(event usage.Event) ([]byte, error) {
 	if err := event.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid usage event: %w", err)
 	}
-	return json.Marshal(wireEvent{
+	return json.Marshal(jsonEvent{
 		SchemaVersion: usage.SchemaVersion, EventID: event.ID,
 		RequestID: event.RequestID, TeamID: event.TeamID, KeyID: event.KeyID,
 		Provider: event.Provider, Model: event.Model,

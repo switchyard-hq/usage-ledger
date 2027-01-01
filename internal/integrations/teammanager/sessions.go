@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/switchyard-hq/usage-ledger/internal/platform"
+	"github.com/switchyard-hq/go-service-kit/secret"
 )
 
 const (
@@ -30,13 +30,13 @@ var errUnexpectedStatus = errors.New("team-manager answered with an unexpected s
 // kept, so signing out or removing a person counts at once.
 type Sessions struct {
 	url    string
-	token  platform.Secret
+	token  secret.Value
 	client *http.Client
 }
 
 // NewSessions returns a client for the team-manager at baseURL, called with
 // the service token.
-func NewSessions(baseURL string, serviceToken platform.Secret) *Sessions {
+func NewSessions(baseURL string, serviceToken secret.Value) *Sessions {
 	return &Sessions{
 		url: strings.TrimSuffix(baseURL, "/") + sessionCheckPath, token: serviceToken,
 		client: &http.Client{Timeout: requestTimeout},
