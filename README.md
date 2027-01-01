@@ -1,6 +1,6 @@
 # Switchyard usage ledger
 
-**What every team spent, call by call.** The usage ledger is the [Switchyard](https://github.com/switchyard-hq/switchyard) service that records the usage of every LLM call llm-gateway serves, keeps each team's daily spend totals, and answers two questions: what has finance spent (the admin spend reports) and what has this team spent this month (the internal API the gateway seeds its budgets from).
+**What every team spent, call by call.** The usage ledger is the [Switchyard](https://github.com/switchyard-hq/switchyard-platform) service that records the usage of every LLM call llm-gateway serves, keeps each team's daily spend totals, and answers two questions: what has finance spent (the admin spend reports) and what has this team spent this month (the internal API the gateway seeds its budgets from).
 
 [![Quality checks](https://github.com/switchyard-hq/usage-ledger/actions/workflows/quality-checks.yml/badge.svg)](https://github.com/switchyard-hq/usage-ledger/actions/workflows/quality-checks.yml)
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=switchyard-hq_usage-ledger&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=switchyard-hq_usage-ledger)
@@ -16,7 +16,7 @@ usage-ledger ──POST /internal/v1/session-check──▶ team-manager
 edge (/admin/v1/spend/, /admin/v1/reports/, /admin/v1/keys/last-used) ──▶ usage-ledger
 ```
 
-It talks to the other services only through these contracts, whose canonical copies live in the umbrella repo's [`contracts/`](https://github.com/switchyard-hq/switchyard/tree/main/contracts); `resources/contracts/` holds this service's copies, and CI fails if they drift (`make check-contracts`).
+It talks to the other services only through these contracts, whose canonical copies live in the switchyard-platform repo's [`contracts/`](https://github.com/switchyard-hq/switchyard-platform/tree/main/contracts); `resources/contracts/` holds this service's copies, and CI fails if they drift (`make check-contracts`).
 
 | Contract | Role |
 |---|---|
@@ -30,7 +30,7 @@ It talks to the other services only through these contracts, whose canonical cop
 |---|---|---|
 | Records usage once | Every usage event becomes one row; a redelivered event (same `event_id`) changes nothing; an event that breaks the contract is skipped and counted | `TestSpendReports_FinanceSeesEveryCallOnce` |
 | Spend reports | Month-to-date spend per team; spend by team, model or day over up to a year; each key's last use | `TestSpendReports_FinanceSeesEveryCallOnce` |
-| Company sign-in | The reports open to anyone signed in to the console, whatever their role, and to the admin token; team-manager is asked on every request, so signing out counts at once | `TestSpendReports_NeedASessionOrTheAdminToken` |
+| Console sign-in | The reports open to anyone signed in to the console, whatever their role, and to the admin token; team-manager is asked on every request, so signing out counts at once | `TestSpendReports_NeedASessionOrTheAdminToken` |
 | Budget seeding | `GET /internal/v1/teams/{team_id}/month-spend?month=YYYY-MM`, behind the shared service token | `TestMonthSpend_*` |
 | Retention | Raw events older than `retention.keep` (90 days) are deleted in batches; daily totals are kept | `internal/app/retention`, `internal/infra/postgres` |
 
@@ -74,7 +74,7 @@ make docker           # the image, failing over its 30 MB budget
 
 Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/integrations/teammanager` (session check), `resources/` (configs, migrations, queries, contract copies). Config, secrets, logging, telemetry and servers come from [go-service-kit](https://github.com/switchyard-hq/go-service-kit).
 
-To run the whole system, use the umbrella repo's Docker Compose stack.
+To run the whole system, use the switchyard-platform repo's Docker Compose stack.
 
 ## License
 
