@@ -172,8 +172,8 @@ func (c *SpendReportsController) keysLastUsed(w http.ResponseWriter, r *http.Req
 func (c *SpendReportsController) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errBadQuery), errors.Is(err, usage.ErrInvalidPeriod), errors.Is(err, usage.ErrInvalidGroupBy):
-		writeError(w, http.StatusBadRequest, codeInvalidRequest, err.Error())
+		WriteError(w, http.StatusBadRequest, codeInvalidRequest, err.Error())
 	default:
-		writeInternalError(w, r, c.log, "report request failed", err)
+		httpapi.WriteInternalError(WriteError, w, r, c.log, "report request failed", err)
 	}
 }

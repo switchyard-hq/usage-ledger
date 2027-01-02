@@ -3,45 +3,22 @@
 package teammanager
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
-	"time"
 
-	"github.com/hammadallauddin/go-service-kit/secret"
+	"github.com/hammadallauddin/go-service-kit/httpclient"
 )
-
-const (
-	sessionCheckPath = "/internal/v1/session-check"
-	// requestTimeout bounds one check; a person is waiting for a page.
-	requestTimeout = 5 * time.Second
-	// maxAnswerBytes is far more than an answer needs.
-	maxAnswerBytes = 64 << 10
-)
-
-var errUnexpectedStatus = errors.New("team-manager answered with an unexpected status")
 
 // Sessions asks team-manager who console sessions belong to. Nothing is
 // kept, so signing out or removing a person counts at once.
 type Sessions struct {
-	url    string
-	token  secret.Value
-	client *http.Client
+	client *httpclient.Client
 }
 
-// NewSessions returns a client for the team-manager at baseURL, called with
-// the service token.
-func NewSessions(baseURL string, serviceToken secret.Value) *Sessions {
-	return &Sessions{
-		url: strings.TrimSuffix(baseURL, "/") + sessionCheckPath, token: serviceToken,
-		client: &http.Client{Timeout: requestTimeout},
-	}
-}
+// NewSessions returns the session check over client, which calls team-manager
+// with the service token.
+func NewSessions(client *httpclient.Client) *Sessions { return &Sessions{client: client} }
 
 // sessionCheck is the request.
 type sessionCheck struct {
@@ -57,26 +34,9 @@ type checkedSession struct {
 
 // SignedIn reports whether someone is signed in with session.
 func (s *Sessions) SignedIn(ctx context.Context, session string) (bool, error) {
-	body, err := json.Marshal(sessionCheck{Session: session})
-	if err != nil {
-		return false, fmt.Errorf("check a session: %w", err)
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
-	if err != nil {
-		return false, fmt.Errorf("check a session: %w", err)
-	}
-	request.Header.Set("Authorization", "Bearer "+s.token.Reveal())
-	request.Header.Set("Content-Type", "application/json")
-	response, err := s.client.Do(request)
-	if err != nil {
-		return false, fmt.Errorf("check a session: %w", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("check a session: %w: %d", errUnexpectedStatus, response.StatusCode)
-	}
 	var checked checkedSession
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxAnswerBytes)).Decode(&checked); err != nil {
+	request := sessionCheck{Session: session}
+	if err := s.client.Do(ctx, http.MethodPost, "/internal/v1/session-check", request, &checked); err != nil {
 		return false, fmt.Errorf("check a session: %w", err)
 	}
 	return checked.Person != nil, nil

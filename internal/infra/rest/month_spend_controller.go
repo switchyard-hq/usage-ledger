@@ -48,17 +48,17 @@ func NewMonthSpendController(ledger monthSpender, auth *httpapi.ServiceAuth, log
 func (c *MonthSpendController) teamMonthSpend(w http.ResponseWriter, r *http.Request) {
 	teamID := r.PathValue("team_id")
 	if _, err := uuid.Parse(teamID); err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidRequest, "team_id must be a team ID")
+		WriteError(w, http.StatusBadRequest, codeInvalidRequest, "team_id must be a team ID")
 		return
 	}
 	month, err := time.Parse(monthFormat, r.URL.Query().Get("month"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidRequest, "month must be YYYY-MM")
+		WriteError(w, http.StatusBadRequest, codeInvalidRequest, "month must be YYYY-MM")
 		return
 	}
 	spent, err := c.ledger.MonthToDate(r.Context(), teamID, month)
 	if err != nil {
-		writeInternalError(w, r, c.log, "month spend request failed", err)
+		httpapi.WriteInternalError(WriteError, w, r, c.log, "month spend request failed", err)
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, teamMonthSpendResponse{

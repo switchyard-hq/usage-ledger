@@ -6,11 +6,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/hammadallauddin/go-service-kit/httpclient"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 const person = `{"person":{"id":"0193f1c2-9d3e-7ee2-8c5a-3f4e5d6c7b8a","email":"sara@example.com","role":"member"}}`
+
+func newSessions(baseURL string) *Sessions {
+	return NewSessions(httpclient.New(httpclient.Options{BaseURL: baseURL, Token: "service-token"}))
+}
 
 func TestSessions_SignedIn(t *testing.T) {
 	t.Parallel()
@@ -22,7 +27,7 @@ func TestSessions_SignedIn(t *testing.T) {
 	}{
 		"signed in":          {http.StatusOK, person, true, ""},
 		"nobody":             {http.StatusOK, `{"person":null}`, false, ""},
-		"wrong token":        {http.StatusUnauthorized, person, false, "unexpected status: 401"},
+		"wrong token":        {http.StatusUnauthorized, person, false, "unexpected status 401"},
 		"not an answer":      {http.StatusOK, `<html>`, false, "check a session"},
 		"answer without end": {http.StatusOK, `{"person":`, false, "check a session"},
 	}
@@ -39,7 +44,7 @@ func TestSessions_SignedIn(t *testing.T) {
 				_, _ = io.WriteString(w, testCase.answer)
 			}))
 			defer server.Close()
-			got, err := NewSessions(server.URL+"/", "service-token").SignedIn(t.Context(), `a "session"`)
+			got, err := newSessions(server.URL).SignedIn(t.Context(), `a "session"`)
 			assert.Equal(t, testCase.want, got)
 			if testCase.wantErr == "" {
 				require.NoError(t, err)
@@ -53,8 +58,6 @@ func TestSessions_SignedIn(t *testing.T) {
 func TestSessions_TeamManagerDown(t *testing.T) {
 	t.Parallel()
 	// Nothing listens on port 1; a closed server's port can go to a parallel test.
-	_, err := NewSessions("http://127.0.0.1:1", "service-token").SignedIn(t.Context(), "session")
-	require.ErrorContains(t, err, "check a session")
-	_, err = NewSessions("://", "service-token").SignedIn(t.Context(), "session")
+	_, err := newSessions("http://127.0.0.1:1").SignedIn(t.Context(), "session")
 	require.ErrorContains(t, err, "check a session")
 }

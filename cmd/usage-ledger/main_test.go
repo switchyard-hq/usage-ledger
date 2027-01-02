@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hammadallauddin/go-service-kit/containertest"
+	"github.com/hammadallauddin/go-service-kit/service"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,7 +114,7 @@ func runE2E(m *testing.M) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- main.Run(ctx, io.Discard, args, testEnv) }()
+	go func() { done <- main.Run(ctx, service.Process{LogOutput: io.Discard, Args: args, Getenv: testEnv}) }()
 	serviceURL = "http://127.0.0.1:" + testProfilePort
 	if err := waitHealthy(serviceURL, done); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: start the service:", err)
@@ -385,7 +386,9 @@ func startService(t *testing.T, port, path string, logs io.Writer) string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- main.Run(ctx, logs, []string{"-config", path}, testEnv) }()
+	go func() {
+		done <- main.Run(ctx, service.Process{LogOutput: logs, Args: []string{"-config", path}, Getenv: testEnv})
+	}()
 	baseURL := "http://127.0.0.1:" + port
 	require.NoError(t, waitHealthy(baseURL, done))
 	t.Cleanup(func() {
@@ -450,7 +453,7 @@ func TestE2E_LogsWithTheConfiguredNameAndNoSecrets(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	args := []string{"-config", writeConfig(t, config)}
-	go func() { done <- main.Run(ctx, &logs, args, testEnv) }()
+	go func() { done <- main.Run(ctx, service.Process{LogOutput: &logs, Args: args, Getenv: testEnv}) }()
 	require.NoError(t, waitHealthy("http://127.0.0.1:"+port, done))
 	require.Equal(t, http.StatusOK, get(t, "", "http://127.0.0.1:"+port+"/metrics").code)
 	require.Equal(t, http.StatusNotFound, get(t, "", "http://127.0.0.1:"+port+"/nope").code)
@@ -544,7 +547,7 @@ func TestE2E_RejectsBadConfig(t *testing.T) {
 			// the timeout turns that into a failure, not a hang.
 			ctx, cancel := context.WithTimeout(t.Context(), waitFor)
 			defer cancel()
-			err := main.Run(ctx, io.Discard, testCase.args, getenv)
+			err := main.Run(ctx, service.Process{LogOutput: io.Discard, Args: testCase.args, Getenv: getenv})
 			require.ErrorContains(t, err, testCase.wantErr)
 		})
 	}
@@ -562,7 +565,7 @@ func TestE2E_ShutdownTurnsReadinessOffBeforeStopping(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	args := []string{"-config", writeConfig(t, config)}
-	go func() { done <- main.Run(ctx, io.Discard, args, testEnv) }()
+	go func() { done <- main.Run(ctx, service.Process{LogOutput: io.Discard, Args: args, Getenv: testEnv}) }()
 	baseURL := "http://127.0.0.1:" + port
 	require.NoError(t, waitHealthy(baseURL, done))
 	require.Equal(t, http.StatusOK, get(t, "", baseURL+"/ready").code)

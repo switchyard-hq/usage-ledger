@@ -42,7 +42,7 @@ tidy: ## Tidy go.mod and go.sum.
 
 docs: ## Generate api/openapi/usage-ledger.{yaml,json} from the swag comments in internal/infra/rest.
 	$(GO) tool swag fmt -d internal/infra/rest
-	$(GO) tool swag init --quiet -d internal/infra/rest -g rest.go -o api/openapi --outputTypes json,yaml
+	$(GO) tool swag init --quiet --parseDependencyLevel 2 -d internal/infra/rest -g rest.go -o api/openapi --outputTypes json,yaml
 	mv api/openapi/swagger.json api/openapi/usage-ledger.json
 	mv api/openapi/swagger.yaml api/openapi/usage-ledger.yaml
 
