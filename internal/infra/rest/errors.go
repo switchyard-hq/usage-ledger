@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/hammadallauddin/go-service-kit/httpapi"
@@ -34,20 +33,9 @@ type jsonError struct {
 	Code string `json:"code"`
 } //	@name	Error
 
-// writeError writes an error answer.
-func writeError(w http.ResponseWriter, status int, code, message string) {
+// WriteError writes an error answer.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
 	httpapi.WriteJSON(w, status, errorBody{Error: jsonError{Message: message, Type: errorType(status), Code: code}})
-}
-
-// writeInternalError answers 500 and logs the cause, which it keeps from the
-// client. A client that left first is no failure: that is recorded as 499.
-func writeInternalError(w http.ResponseWriter, r *http.Request, log *slog.Logger, failed string, err error) {
-	if r.Context().Err() != nil {
-		w.WriteHeader(httpapi.StatusClientClosed)
-		return
-	}
-	log.ErrorContext(r.Context(), failed, slog.Any("error", err))
-	writeError(w, http.StatusInternalServerError, httpapi.CodeInternal, "internal error")
 }
 
 // errorType is the error type for an HTTP status.

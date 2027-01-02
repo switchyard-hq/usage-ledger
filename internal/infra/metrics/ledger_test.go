@@ -12,13 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/usage"
-	"github.com/switchyard-hq/usage-ledger/internal/infra/usageconsumer"
 )
 
-var (
-	errDatabaseDown                        = errors.New("database down")
-	_               usageconsumer.Observer = (*Ledger)(nil)
-)
+var errDatabaseDown = errors.New("database down")
 
 // fakeStore answers every Record and Prune the same way.
 type fakeStore struct {

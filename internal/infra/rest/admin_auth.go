@@ -51,7 +51,7 @@ func (a *AdminAuth) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var allowed bool
 		if r.Header.Get("Authorization") != "" {
-			allowed = a.adminToken.Check(writeError, w, r)
+			allowed = a.adminToken.Check(WriteError, w, r)
 		} else {
 			allowed = a.checkSession(w, r)
 		}
@@ -66,7 +66,7 @@ func (a *AdminAuth) guard(next http.HandlerFunc) http.HandlerFunc {
 func (a *AdminAuth) checkSession(w http.ResponseWriter, r *http.Request) bool {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
-		httpapi.WriteUnauthorized(writeError, w, "sign in, or send the admin token")
+		httpapi.WriteUnauthorized(WriteError, w, "sign in, or send the admin token")
 		return false
 	}
 	signedIn, err := a.sessions.SignedIn(r.Context(), cookie.Value)
@@ -77,11 +77,11 @@ func (a *AdminAuth) checkSession(w http.ResponseWriter, r *http.Request) bool {
 		}
 		a.logger.ErrorContext(r.Context(), "session check failed", slog.Any("error", err))
 		w.Header().Set("Retry-After", "1")
-		writeError(w, http.StatusServiceUnavailable, codeSignInUnavailable, "who is signed in cannot be checked now")
+		WriteError(w, http.StatusServiceUnavailable, codeSignInUnavailable, "who is signed in cannot be checked now")
 		return false
 	}
 	if !signedIn {
-		httpapi.WriteUnauthorized(writeError, w, "the session is over; sign in again")
+		httpapi.WriteUnauthorized(WriteError, w, "the session is over; sign in again")
 		return false
 	}
 	return true

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/hammadallauddin/go-service-kit/httpapi"
-	"github.com/hammadallauddin/go-service-kit/httpserver"
 	"github.com/hammadallauddin/go-service-kit/secret"
 	"github.com/stretchr/testify/require"
 
@@ -67,12 +66,10 @@ func newLedgerHandler(t *testing.T, options handlerOptions) http.Handler {
 	require.NoError(t, err)
 	serviceAuth, err := httpapi.NewServiceAuth(secret.Value(testServiceToken))
 	require.NoError(t, err)
-	return NewHandler(logger, Controllers{
-		Health:       NewHealthController(httpserver.NewHealth(nil)),
-		Docs:         NewDocsController(),
+	return httpapi.NewHandler(Routes(Controllers{
 		SpendReports: NewSpendReportsController(options.ledger, adminAuth, func() time.Time { return ledgerNow }, logger),
 		MonthSpend:   NewMonthSpendController(options.ledger, serviceAuth, logger),
-	})
+	}), httpapi.HandlerOptions{Logger: logger, WriteError: WriteError})
 }
 
 // call gets path with authorization (none when empty).
