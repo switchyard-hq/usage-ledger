@@ -8,11 +8,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/hammadallauddin/go-service-kit/prometheusmetrics"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/switchyard-hq/go-service-kit/prometheusmetrics"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/usage"
 )
+
+// Namespace prefixes every metric name, the same in each Switchyard service,
+// so that dashboards and alerts read one name.
+const Namespace = "switchyard"
 
 // Results of reading one usage event into the ledger.
 const (
@@ -46,7 +50,7 @@ type Ledger struct {
 
 // NewLedger registers the ledger's metrics on registry.
 func NewLedger(registry prometheus.Registerer) *Ledger {
-	factory := prometheusmetrics.NewFactory(registry)
+	factory := prometheusmetrics.NewFactoryIn(Namespace, registry)
 	return &Ledger{
 		adminAuthFailures: factory.Counter("admin_auth_failures_total",
 			"Admin API requests with a missing or wrong admin token.").WithLabelValues(),

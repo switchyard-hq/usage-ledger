@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hammadallauddin/go-service-kit/postgrespool"
+	"github.com/hammadallauddin/go-service-kit/secret"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"github.com/switchyard-hq/go-service-kit/postgrespool"
-	"github.com/switchyard-hq/go-service-kit/secret"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/switchyard-hq/usage-ledger/resources/database"

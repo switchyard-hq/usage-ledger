@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/switchyard-hq/go-service-kit/httpapi"
-	"github.com/switchyard-hq/go-service-kit/secret"
+	"github.com/hammadallauddin/go-service-kit/httpapi"
+	"github.com/hammadallauddin/go-service-kit/secret"
 )
 
 // sessionCookie holds the session of a person signed in to the console;

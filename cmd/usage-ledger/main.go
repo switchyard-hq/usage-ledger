@@ -16,15 +16,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hammadallauddin/go-service-kit/buildinfo"
+	"github.com/hammadallauddin/go-service-kit/httpapi"
+	"github.com/hammadallauddin/go-service-kit/httpserver"
+	"github.com/hammadallauddin/go-service-kit/logging"
+	"github.com/hammadallauddin/go-service-kit/postgrespool"
+	"github.com/hammadallauddin/go-service-kit/prometheusmetrics"
+	"github.com/hammadallauddin/go-service-kit/secret"
+	"github.com/hammadallauddin/go-service-kit/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/switchyard-hq/go-service-kit/buildinfo"
-	"github.com/switchyard-hq/go-service-kit/httpapi"
-	"github.com/switchyard-hq/go-service-kit/httpserver"
-	"github.com/switchyard-hq/go-service-kit/logging"
-	"github.com/switchyard-hq/go-service-kit/postgrespool"
-	"github.com/switchyard-hq/go-service-kit/prometheusmetrics"
-	"github.com/switchyard-hq/go-service-kit/secret"
-	"github.com/switchyard-hq/go-service-kit/telemetry"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/switchyard-hq/usage-ledger/internal/app/retention"
@@ -87,7 +87,8 @@ func Run(ctx context.Context, logOutput io.Writer, args []string, getenv func(st
 	health := httpserver.NewHealth(external.ready)
 	controllers := ledgerServices.controllers(health)
 	controllers.Metrics = rest.NewMetricsController(prometheusmetrics.Handler(registry))
-	controllers.Requests = prometheusmetrics.NewHTTP(registry, prometheusmetrics.AdminRequestBuckets())
+	controllers.Requests = prometheusmetrics.NewFactoryIn(metrics.Namespace, registry).
+		HTTP(prometheusmetrics.AdminRequestBuckets())
 	debugDone, err := httpserver.ServeDebug(ctx, settings.Server)
 	if err != nil {
 		return err

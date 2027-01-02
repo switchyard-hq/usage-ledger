@@ -3,7 +3,7 @@ package rest
 import (
 	"net/http"
 
-	"github.com/switchyard-hq/go-service-kit/httpapi"
+	"github.com/hammadallauddin/go-service-kit/httpapi"
 
 	"github.com/switchyard-hq/usage-ledger/api/openapi"
 )

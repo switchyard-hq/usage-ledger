@@ -12,7 +12,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/switchyard-hq/go-service-kit/kafka"
+	"github.com/hammadallauddin/go-service-kit/kafka"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"

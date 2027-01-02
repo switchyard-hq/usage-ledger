@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/switchyard-hq/go-service-kit/secret"
+	"github.com/hammadallauddin/go-service-kit/secret"
 )
 
 const (

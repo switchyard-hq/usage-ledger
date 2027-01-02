@@ -23,10 +23,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hammadallauddin/go-service-kit/containertest"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/switchyard-hq/go-service-kit/containertest"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -35,8 +35,11 @@ import (
 )
 
 const (
-	// waitFor bounds each eventual check and shutdown.
+	// waitFor bounds each eventual check.
 	waitFor = 5 * time.Second
+	// stopWait bounds a shutdown: draining may take 1s, and sending the last
+	// traces and logs 5s when nothing receives them.
+	stopWait = 15 * time.Second
 	// startupWait bounds a service's startup.
 	startupWait = 15 * time.Second
 	// ledgerWait bounds how long a usage event takes to reach the ledger. It
@@ -390,7 +393,7 @@ func startService(t *testing.T, port, path string, logs io.Writer) string {
 		select {
 		case err := <-done:
 			assert.NoError(t, err, "Run returns nil after a clean shutdown")
-		case <-time.After(waitFor):
+		case <-time.After(stopWait):
 			t.Error("Run did not stop after cancel")
 		}
 	})

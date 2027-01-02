@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/switchyard-hq/go-service-kit/config"
+	"github.com/hammadallauddin/go-service-kit/config"
 )
 
 const (
