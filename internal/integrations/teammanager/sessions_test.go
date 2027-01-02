@@ -52,9 +52,8 @@ func TestSessions_SignedIn(t *testing.T) {
 
 func TestSessions_TeamManagerDown(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-	_, err := NewSessions(server.URL, "service-token").SignedIn(t.Context(), "session")
+	// Nothing listens on port 1; a closed server's port can go to a parallel test.
+	_, err := NewSessions("http://127.0.0.1:1", "service-token").SignedIn(t.Context(), "session")
 	require.ErrorContains(t, err, "check a session")
 	_, err = NewSessions("://", "service-token").SignedIn(t.Context(), "session")
 	require.ErrorContains(t, err, "check a session")
