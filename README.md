@@ -69,7 +69,7 @@ make all              # tidy, docs, lint, unit tests, build: everything a PR nee
 make test-integration # PostgreSQL and Kafka adapters against real containers
 make test-e2e         # the real service, as main.go wires it, over PostgreSQL and Kafka
 make cover            # unit, integration and e2e coverage merged; fails under 80%
-make docker           # the image, failing over its 30 MB budget
+make docker           # the image, failing over its 15 MB budget
 ```
 
 Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/integrations/teammanager` (session check), `resources/` (configs, migrations, queries, contract copies). Config, secrets, logging, telemetry and servers come from [go-service-kit](https://github.com/switchyard-hq/go-service-kit).
