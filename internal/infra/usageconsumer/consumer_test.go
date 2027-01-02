@@ -184,11 +184,14 @@ func TestConsumer_StopsCleanlyOnCancel(t *testing.T) {
 		stop()
 		close(stopped)
 	}()
-	select {
-	case <-stopped:
-		t.Fatal("Run returned with an event in hand")
-	case <-time.After(10 * tick):
-	}
+	assert.Never(t, func() bool {
+		select {
+		case <-stopped:
+			return true
+		default:
+			return false
+		}
+	}, 10*tick, tick, "Run waits for the event in hand")
 	require.NoError(t, recordCtx.Err(), "the store call is not cancelled by shutdown")
 	close(store.gate)
 	<-stopped
