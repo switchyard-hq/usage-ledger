@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/switchyard-hq/go-service-kit/httpapi"
+	"github.com/hammadallauddin/go-service-kit/httpapi"
 
 	"github.com/switchyard-hq/usage-ledger/internal/domain/budget"
 	"github.com/switchyard-hq/usage-ledger/internal/domain/usage"

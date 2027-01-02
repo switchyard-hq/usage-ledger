@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hammadallauddin/go-service-kit/httpapi"
 	"github.com/stretchr/testify/assert"
-	"github.com/switchyard-hq/go-service-kit/httpapi"
 )
 
 const testAdminToken = "test-admin-token-0123456789abcdef"

@@ -24,7 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/switchyard-hq/go-service-kit/httpapi"
+	"github.com/hammadallauddin/go-service-kit/httpapi"
 )
 
 // Controllers are the handlers the routes call.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hammadallauddin/go-service-kit/httpapi"
 	"github.com/stretchr/testify/assert"
-	"github.com/switchyard-hq/go-service-kit/httpapi"
 )
 
 func TestWriteInternalError(t *testing.T) {

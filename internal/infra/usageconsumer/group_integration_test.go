@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hammadallauddin/go-service-kit/containertest"
+	"github.com/hammadallauddin/go-service-kit/kafka"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/switchyard-hq/go-service-kit/containertest"
-	"github.com/switchyard-hq/go-service-kit/kafka"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 

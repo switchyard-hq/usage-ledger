@@ -72,7 +72,7 @@ make cover            # unit, integration and e2e coverage merged; fails under 9
 make docker           # the image, failing over its 15 MB budget
 ```
 
-Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/integrations/teammanager` (session check), `resources/` (configs, migrations, queries, contract copies). Config, secrets, logging, telemetry and servers come from [go-service-kit](https://github.com/switchyard-hq/go-service-kit).
+Layout: `cmd/usage-ledger` (composition root and the e2e spec), `internal/domain/usage` (events, periods, report grouping), `internal/app/retention`, `internal/infra/{postgres,usageconsumer,rest,metrics}`, `internal/integrations/teammanager` (session check), `resources/` (configs, migrations, queries, contract copies). Config, secrets, logging, telemetry and servers come from [go-service-kit](https://github.com/hammadallauddin/go-service-kit).
 
 To run the whole system, use the switchyard-platform repo's Docker Compose stack.
 
